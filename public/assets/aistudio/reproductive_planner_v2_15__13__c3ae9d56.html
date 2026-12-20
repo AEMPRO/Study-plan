@@ -1,0 +1,961 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-mode="normal">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مُنظّم مذاكرة Reproductive — v2.15</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    :root, [data-mode="normal"] {
+      --bg: #040d10;
+      --bg-mesh:
+        radial-gradient(ellipse 80% 55% at 50% -15%, rgba(16, 185, 129, 0.22), transparent 70%),
+        radial-gradient(ellipse 55% 40% at 10% 90%, rgba(20, 184, 166, 0.12), transparent 70%);
+      --surface: rgba(11, 26, 30, 0.90);
+      --surface-soft: rgba(16, 185, 129, 0.09);
+      --text: #ecfdf5;
+      --text-secondary: #86b3a5;
+      --border: rgba(52, 211, 153, 0.20);
+      --border-strong: rgba(52, 211, 153, 0.42);
+      --mode-color: #10b981;
+      --mode-glow: rgba(16, 185, 129, 0.28);
+      --mode-bg: rgba(16, 185, 129, 0.16);
+      --accent: #2dd4bf;
+      --radius: 18px;
+      --card-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+      --watch-bg: linear-gradient(135deg, #059669, #10b981);
+      --watch-text: #022c22;
+      --success: #10b981;
+      --ana: #38bdf8;
+      --phy: #a78bfa;
+      --his: #f472b6;
+      --pat: #fb923c;
+      --rev: #34d399;
+    }
+
+    [data-mode="compressed"] {
+      --bg: #110b04;
+      --bg-mesh:
+        radial-gradient(ellipse 85% 55% at 50% -15%, rgba(245, 158, 11, 0.26), transparent 70%),
+        radial-gradient(ellipse 50% 45% at 90% 85%, rgba(234, 88, 12, 0.14), transparent 70%);
+      --surface: rgba(31, 21, 10, 0.92);
+      --surface-soft: rgba(245, 158, 11, 0.11);
+      --text: #fffbeb;
+      --text-secondary: #cbb084;
+      --border: rgba(251, 191, 36, 0.22);
+      --border-strong: rgba(251, 191, 36, 0.45);
+      --mode-color: #f59e0b;
+      --mode-glow: rgba(245, 158, 11, 0.32);
+      --mode-bg: rgba(245, 158, 11, 0.16);
+      --accent: #fb923c;
+      --radius: 14px;
+      --card-shadow: 0 12px 34px rgba(20, 10, 0, 0.5);
+      --watch-bg: linear-gradient(135deg, #d97706, #f59e0b);
+      --watch-text: #1c1100;
+      --success: #22c55e;
+      --ana: #60a5fa;
+      --phy: #c084fc;
+      --his: #fb7185;
+      --pat: #fdba74;
+      --rev: #4ade80;
+    }
+
+    [data-mode="ultra"] {
+      --bg: #120508;
+      --bg-mesh:
+        radial-gradient(ellipse 90% 55% at 50% -15%, rgba(239, 68, 68, 0.30), transparent 70%),
+        radial-gradient(ellipse 55% 45% at 15% 85%, rgba(190, 24, 93, 0.18), transparent 70%);
+      --surface: rgba(34, 11, 18, 0.94);
+      --surface-soft: rgba(239, 68, 68, 0.12);
+      --text: #fff1f2;
+      --text-secondary: #d49ba4;
+      --border: rgba(248, 113, 113, 0.24);
+      --border-strong: rgba(248, 113, 113, 0.5);
+      --mode-color: #ef4444;
+      --mode-glow: rgba(239, 68, 68, 0.38);
+      --mode-bg: rgba(239, 68, 68, 0.18);
+      --accent: #fb7185;
+      --radius: 10px;
+      --card-shadow: 0 14px 38px rgba(30, 0, 8, 0.6);
+      --watch-bg: linear-gradient(135deg, #dc2626, #f43f5e);
+      --watch-text: #ffffff;
+      --success: #10b981;
+      --ana: #38bdf8;
+      --phy: #e879f9;
+      --his: #fda4af;
+      --pat: #fbbf24;
+      --rev: #34d399;
+    }
+
+    * { box-sizing: border-box; font-family: 'Cairo', system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0; padding: 18px 14px 80px; min-height: 100vh;
+      color: var(--text); background-color: var(--bg); background-image: var(--bg-mesh);
+      background-attachment: fixed; line-height: 1.55;
+      transition: background-color 0.45s ease, color 0.35s ease;
+    }
+    .container { max-width: 880px; margin: 0 auto; }
+
+    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 11px; }
+    .brand-icon { width: 42px; height: 42px; border-radius: calc(var(--radius) * 0.72); display: grid; place-items: center; font-size: 1.25rem; background: var(--mode-bg); border: 1px solid var(--border-strong); box-shadow: 0 0 20px var(--mode-glow); }
+    .brand h1 { margin: 0; font-size: 1.15rem; font-weight: 900; }
+    .brand span { display: block; font-size: 0.75rem; color: var(--text-secondary); }
+    .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .mode-switcher { display: inline-flex; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 3px; gap: 2px; }
+    .mode-btn { border: none; background: transparent; color: var(--text-secondary); padding: 6px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; cursor: pointer; }
+    .mode-btn.active { background: var(--mode-color); color: var(--watch-text); box-shadow: 0 0 14px var(--mode-glow); }
+    .icon-btn { width: 38px; height: 38px; border-radius: calc(var(--radius) * 0.65); border: 1px solid var(--border); background: var(--surface); color: var(--text); display: grid; place-items: center; cursor: pointer; font-size: 1rem; }
+
+    .view-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 5px; margin-bottom: 16px; }
+    @media (max-width: 580px) { .view-tabs { grid-template-columns: repeat(2, 1fr); } }
+    .view-tab { border: none; background: transparent; color: var(--text-secondary); padding: 9px 10px; border-radius: calc(var(--radius) * 0.65); font-size: 0.82rem; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+    .view-tab svg { width: 16px; height: 16px; flex-shrink: 0; }
+    .view-tab.active { background: var(--mode-bg); color: var(--mode-color); border: 1px solid var(--border-strong); }
+
+    .today-progress-card, .day-nav, .drawer, .timetable-wrap, .cal-wrap, .stat-card, .chart-box {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--card-shadow);
+    }
+    .today-progress-card { padding: 14px 18px; margin-bottom: 14px; }
+    .progress-meta { display: flex; justify-content: space-between; align-items: center; font-size: 0.83rem; margin-bottom: 8px; gap: 10px; flex-wrap: wrap; }
+    .progress-stats { display: flex; gap: 14px; color: var(--text-secondary); flex-wrap: wrap; }
+    .progress-stats strong { color: var(--text); font-weight: 800; }
+    .progress-track { height: 7px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
+    .progress-fill { height: 100%; width: 0%; border-radius: 999px; transition: width 0.35s ease, background 0.35s ease; }
+
+    .day-nav { display: grid; grid-template-columns: minmax(84px, 1fr) minmax(0, auto) minmax(84px, 1fr); justify-content: stretch; align-items: center; gap: 10px; padding: 10px 14px; margin-bottom: 14px; }
+    .day-nav > .nav-btn:first-child { justify-self: start; }
+    .day-nav > .nav-btn:last-child { justify-self: end; }
+    .nav-btn { border: 1px solid var(--border); background: rgba(255,255,255,0.03); color: var(--text); padding: 7px 14px; border-radius: calc(var(--radius) * 0.6); cursor: pointer; font-size: 0.82rem; font-weight: 700; white-space: nowrap; }
+    .nav-btn:disabled { opacity: 0.32; cursor: not-allowed; }
+    .day-center { text-align: center; justify-self: center; }
+    .day-label { font-size: 1.02rem; font-weight: 800; display: flex; justify-content: center; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .day-sub { font-size: 0.78rem; color: var(--text-secondary); white-space: nowrap; }
+
+    .tasks-stack { display: flex; flex-direction: column; gap: 13px; }
+    .task-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--card-shadow); }
+    .task-card.subj-ana { background: linear-gradient(135deg, color-mix(in srgb, var(--ana) 14%, transparent), var(--surface)); border-right: 4px solid var(--ana); }
+    .task-card.subj-phy { background: linear-gradient(135deg, color-mix(in srgb, var(--phy) 14%, transparent), var(--surface)); border-right: 4px solid var(--phy); }
+    .task-card.subj-his { background: linear-gradient(135deg, color-mix(in srgb, var(--his) 16%, transparent), var(--surface)); border-right: 4px solid var(--his); }
+    .task-card.subj-pat { background: linear-gradient(135deg, color-mix(in srgb, var(--pat) 16%, transparent), var(--surface)); border-right: 4px solid var(--pat); }
+    .task-card.subj-rev { background: linear-gradient(135deg, color-mix(in srgb, var(--rev) 14%, transparent), var(--surface)); border-right: 4px solid var(--rev); }
+
+    .task-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .task-title { font-size: 1.02rem; font-weight: 900; margin: 0 0 7px; line-height: 1.45; direction: ltr; text-align: left; }
+    .task-meta-lines { display: flex; flex-direction: column; gap: 6px; }
+    .task-meta-line { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .task-card.collapsed-main .task-meta-line:nth-child(2),
+    .task-card.done-simple.is-collapsed .task-meta-line:nth-child(2) { display: none; }
+
+    .pill { font-size: 0.72rem; font-weight: 700; color: var(--text-secondary); background: rgba(255,255,255,0.05); padding: 2px 9px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; flex-shrink: 0; }
+    .pill-dur { color: var(--mode-color); background: var(--mode-bg); border-color: color-mix(in srgb, var(--mode-color) 35%, transparent); }
+    .subj-tag { font-size: 0.72rem; font-weight: 800; padding: 2px 10px; border-radius: 999px; white-space: nowrap; flex-shrink: 0; }
+    .b-ana { background: rgba(56,189,248,0.18); color: var(--ana); }
+    .b-phy { background: rgba(167,139,250,0.18); color: var(--phy); }
+    .b-his { background: rgba(244,114,182,0.20); color: var(--his); }
+    .b-pat { background: rgba(251,146,60,0.20); color: var(--pat); }
+    .b-rev { background: rgba(52,211,153,0.18); color: var(--rev); }
+
+    .task-card.collapsed-main { padding: 13px 16px; min-height: 78px; display: flex; flex-direction: column; justify-content: center; }
+    .task-card.collapsed-main .task-title,
+    .task-card.done-simple .task-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 5px; font-size: 0.95rem; }
+    .task-card.collapsed-main .task-body-collapsible,
+    .task-card.done-simple.is-collapsed .task-body-collapsible { display: none; }
+
+    .task-card.done-simple { padding: 12px 16px; border-color: rgba(16, 185, 129, 0.55); background: rgba(16, 185, 129, 0.11); }
+    .task-card.done-simple.is-collapsed .task-title { font-style: italic; text-decoration: line-through; color: #6ee7b7; }
+
+    .collapse-btn {
+      width: 34px; height: 34px; border: 1px solid var(--border-strong); background: var(--surface-soft);
+      color: var(--mode-color); border-radius: 11px; display: grid; place-items: center; cursor: pointer; flex-shrink: 0;
+    }
+    .collapse-btn svg { width: 16px; height: 16px; transition: transform 0.24s ease; pointer-events: none; }
+    .collapse-btn.is-open svg { transform: rotate(180deg); }
+
+    .main-check {
+      width: 36px; height: 36px; flex: 0 0 36px; border-radius: 50%;
+      border: 2px solid var(--border-strong); background: transparent;
+      display: grid; place-items: center; cursor: pointer; color: transparent; font-size: 1rem; font-weight: 900;
+    }
+    .main-check.checked { background: var(--success); border-color: var(--success); color: #022c22; box-shadow: 0 0 0 4px rgba(16,185,129,0.22); }
+
+    .watch-btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 15px; border-radius: calc(var(--radius) * 0.65); background: var(--watch-bg); color: var(--watch-text); font-size: 0.82rem; font-weight: 800; text-decoration: none; white-space: nowrap; }
+    .watch-btn.compact-watch { padding: 4px 10px; font-size: 0.72rem; border-radius: 999px; }
+    .task-card.collapsed-main .task-meta-line:first-child { flex-wrap: nowrap; align-items: center; }
+    .task-card.collapsed-main .task-meta-line:first-child .subj-tag,
+    .task-card.collapsed-main .task-meta-line:first-child .compact-watch { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 26px; padding: 0 12px; line-height: 1; margin: 0; }
+    .extra-chip { font-size: 0.74rem; font-weight: 700; color: var(--accent); text-decoration: none; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface-soft); }
+    .action-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+
+    .sub-ring-wrap { display: flex; align-items: center; flex-shrink: 0; }
+    .subtasks-box { margin-top: 12px; border: 1px solid var(--border); border-radius: calc(var(--radius) * 0.7); background: rgba(0,0,0,0.18); overflow: hidden; }
+    .subtasks-header { display: flex; justify-content: space-between; align-items: center; padding: 10px 13px; gap: 8px; }
+    .subtasks-toggle-btn { flex: 1; background: transparent; border: none; color: var(--text); cursor: pointer; display: flex; flex-direction: column; gap: 7px; text-align: right; padding: 0; }
+    .subtasks-toggle-top { display: flex; justify-content: space-between; align-items: center; font-size: 0.82rem; font-weight: 700; gap: 8px; }
+    .mini-bar-track { width: 100%; height: 5px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
+    .mini-bar-fill { height: 100%; border-radius: 999px; transition: width 0.35s ease; }
+    .subtasks-body { display: none; padding: 6px 12px 12px; gap: 8px; grid-template-columns: repeat(2, 1fr); border-top: 1px solid var(--border); }
+    .subtasks-box.open .subtasks-body { display: grid; }
+
+    .step-item { display: flex; align-items: center; gap: 9px; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--border); background: rgba(255,255,255,0.025); font-size: 0.82rem; font-weight: 700; cursor: pointer; margin-top: 6px; user-select: none; }
+    .step-item[data-step="video"] { border-color: rgba(34,211,238,0.65); color: #22d3ee; background: rgba(34,211,238,0.09); }
+    .step-item[data-step="summary"] { border-color: rgba(129,140,248,0.65); color: #818cf8; background: rgba(129,140,248,0.09); }
+    .step-item[data-step="book"] { border-color: rgba(232,121,249,0.65); color: #e879f9; background: rgba(232,121,249,0.09); }
+    .step-item[data-step="mcq"] { border-color: rgba(163,230,53,0.65); color: #a3e635; background: rgba(163,230,53,0.09); }
+    .step-item.checked { background: rgba(16,185,129,0.16); font-style: italic; text-decoration: line-through; }
+    .step-check { width: 18px; height: 18px; border-radius: 6px; border: 1.5px solid currentColor; display: grid; place-items: center; font-size: 0.7rem; flex-shrink: 0; }
+    .step-item.checked .step-check { background: var(--success); border-color: var(--success); color: #022c22; font-weight: 900; }
+
+    .break-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 16px; border-radius: calc(var(--radius) * 0.75); border: 1px dashed var(--border); color: var(--text-secondary); font-size: 0.8rem; }
+    .done-section-header { width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; margin-top: 18px; border-radius: var(--radius); border: 1px solid rgba(16,185,129,0.4); background: rgba(16,185,129,0.12); color: #a7f3d0; font-size: 0.9rem; font-weight: 800; cursor: pointer; }
+    .done-section-chevron { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; background: rgba(16,185,129,0.16); color: #a7f3d0; }
+    .done-section-chevron svg { width: 16px; height: 16px; transition: transform 0.24s ease; }
+    .done-section-chevron.is-open svg { transform: rotate(180deg); }
+
+    .timetable-wrap, .cal-wrap { padding: 14px; margin-bottom: 14px; overflow: hidden; }
+    .subview-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+    .seg-group { display: inline-flex; background: rgba(0,0,0,0.25); border: 1px solid var(--border); border-radius: 12px; padding: 3px; gap: 3px; }
+    .seg-btn { border: none; background: transparent; color: var(--text-secondary); padding: 6px 12px; border-radius: 9px; font-size: 0.78rem; font-weight: 800; cursor: pointer; }
+    .seg-btn.active { background: var(--mode-bg); color: var(--mode-color); border: 1px solid var(--border-strong); }
+
+    .tt-vertical-rail { position: relative; padding: 14px 22px 34px 0; }
+    .tt-row { position: relative; display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 8px; align-items: stretch; }
+    .tt-row::before { content: ""; position: absolute; top: 0; bottom: 0; right: -15px; width: 2.5px; background: linear-gradient(180deg, var(--mode-color), var(--accent)); opacity: 0.75; }
+    .tt-row.break-row-tt::before { background: repeating-linear-gradient(180deg, #94a3b8 0 6px, transparent 6px 12px); opacity: 0.9; }
+    .tt-mark { position: absolute; right: 0; width: 78px; height: 18px; display: flex; align-items: center; font-size: 0.71rem; font-weight: 800; color: var(--mc, var(--mode-color)); white-space: nowrap; z-index: 1; }
+    .tt-mark.top { top: 0; transform: translateY(-50%); }
+    .tt-mark.bottom { bottom: 0; transform: translateY(50%); }
+    .tt-mark::before { content: ""; position: absolute; right: -20px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: var(--mc, var(--mode-color)); box-shadow: 0 0 0 3px var(--mode-bg); }
+    .tt-mark-cap { position: absolute; top: 100%; right: 0; font-size: 0.62rem; font-weight: 800; color: var(--mc, var(--mode-color)); }
+    .tt-block { grid-column: 2; border-radius: 12px; padding: 10px 12px; margin: 2px 0; min-height: 56px; border-right: 4px solid var(--mode-color); background: var(--surface-soft); display: flex; justify-content: space-between; align-items: center; gap: 8px; min-width: 0; overflow: hidden; }
+    .tt-block > div { min-width: 0; flex: 1; }
+    .tt-block.break { border-right-color: #94a3b8; background: rgba(148,163,184,0.08); border-style: dashed; }
+    .tt-title { font-weight: 800; font-size: 0.85rem; direction: ltr; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .tt-horiz-rail { position: relative; display: flex; align-items: flex-start; gap: 0; overflow-x: auto; padding: 66px 34px 14px; }
+    .tt-h-node { position: relative; min-width: 215px; flex: 0 0 215px; margin: 0 3px; border: 1px solid var(--border); border-radius: 14px; padding: 12px; background: var(--surface-soft); display: flex; flex-direction: column; gap: 7px; }
+    .tt-h-node::before { content: ""; position: absolute; top: -21px; left: -3px; right: -3px; height: 2.5px; background: linear-gradient(90deg, var(--mode-color), var(--accent)); opacity: 0.8; }
+    .tt-h-node.break-node::before { background: repeating-linear-gradient(90deg, #94a3b8 0 6px, transparent 6px 12px); opacity: 0.9; }
+    .tt-h-node.break-node { border-style: dashed; background: rgba(148,163,184,0.08); }
+    .tt-h-mark { position: absolute; top: -48px; height: 16px; line-height: 16px; font-size: 0.7rem; font-weight: 800; white-space: nowrap; color: var(--mc, var(--mode-color)); z-index: 1; }
+    .tt-h-mark.start { right: -3px; transform: translateX(50%); }
+    .tt-h-mark.end { left: -3px; transform: translateX(-50%); }
+    .tt-h-mark::after { content: ""; position: absolute; left: 50%; top: 22px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--mc, var(--mode-color)); box-shadow: 0 0 0 3px var(--mode-bg); }
+    .tt-h-mark .tt-mark-cap { top: auto; right: auto; bottom: 100%; left: 50%; transform: translateX(-50%); }
+
+    .cal-month-grid, .cal-week-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+    .cal-dow { text-align: center; font-size: 0.72rem; font-weight: 800; color: var(--text-secondary); padding: 4px 0; }
+    .cal-cell { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+    .cal-sq { width: 100%; aspect-ratio: 1 / 1; border-radius: 11px; border: 1px solid var(--border); padding: 5px; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; background: rgba(255,255,255,0.025); overflow: hidden; }
+    .cal-sq.today { box-shadow: 0 0 0 2px var(--mode-color); }
+    .cal-sq.lvl-1 { background: color-mix(in srgb, var(--mode-color) 18%, var(--surface)); }
+    .cal-sq.lvl-2 { background: color-mix(in srgb, var(--success) 26%, var(--surface)); }
+    .cal-sq.lvl-3 { background: linear-gradient(145deg, rgba(16,185,129,0.42), color-mix(in srgb, var(--mode-color) 25%, transparent)); border-color: #34d399; }
+    .cal-sq { position: relative; justify-content: flex-end; }
+    .cal-sq-num { position: absolute; inset: 0; display: grid; place-items: center; font-size: 0.85rem; font-weight: 900; line-height: 1; pointer-events: none; }
+    .cal-sq-pct-out { font-size: 0.64rem; font-weight: 800; line-height: 1; white-space: nowrap; }
+    .cal-sq-dots { display: flex; gap: 2.5px; flex-wrap: wrap; }
+    .cal-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--mode-color); }
+    .cal-dot.done { background: #34d399; }
+    .cal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 10px; }
+    .cal-day { border: 1px solid var(--border); border-radius: 14px; padding: 12px; background: rgba(255,255,255,0.02); cursor: pointer; }
+    .cal-day-head { display: flex; justify-content: space-between; font-weight: 800; font-size: 0.85rem; margin-bottom: 6px; }
+    .cal-item { font-size: 0.74rem; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin-bottom: 14px; }
+    .stat-card, .chart-box { padding: 18px; margin-bottom: 14px; }
+    .stat-card h3, .chart-box h3 { margin: 0 0 10px; font-size: 0.96rem; font-weight: 800; color: var(--mode-color); }
+    .stat-num { font-size: 1.8rem; font-weight: 900; margin-bottom: 4px; }
+    .stat-sub { font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 10px; }
+    .legend-row { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.76rem; font-weight: 700; color: var(--text-secondary); margin-bottom: 10px; }
+    .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+    .legend-swatch { width: 11px; height: 11px; border-radius: 3px; }
+    .subject-stats-list { display: flex; flex-direction: column; gap: 10px; }
+    .subj-acc { border: 1px solid var(--border); border-radius: 14px; background: rgba(0,0,0,0.22); overflow: hidden; }
+    .subj-acc-btn { width: 100%; background: transparent; border: none; color: var(--text); padding: 12px 14px; cursor: pointer; text-align: right; }
+    .subj-stat-top { display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; font-weight: 800; margin-bottom: 7px; gap: 8px; }
+    .subj-acc-chevron { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--surface-soft); color: var(--mode-color); font-size: 0.72rem; transition: transform 0.22s ease; }
+    .subj-acc.open .subj-acc-chevron { transform: rotate(180deg); }
+    .subj-acc-body { display: none; padding: 0 14px 14px; border-top: 1px solid rgba(255,255,255,0.06); }
+    .subj-acc.open .subj-acc-body { display: block; }
+    .mini-sub-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 10px; }
+    @media (max-width: 540px) { .mini-sub-grid { grid-template-columns: 1fr; } }
+    .mini-sub-pill { display: flex; justify-content: space-between; align-items: center; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--border); background: rgba(0,0,0,0.22); font-size: 0.76rem; font-weight: 700; }
+
+    .drawer { display: none; padding: 16px; margin-bottom: 14px; }
+    .drawer.open { display: block; }
+    .settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; align-items: end; }
+    label { display: block; font-size: 0.74rem; color: var(--text-secondary); margin-bottom: 4px; font-weight: 600; }
+    input { width: 100%; padding: 7px 10px; border-radius: 9px; border: 1px solid var(--border); background: rgba(0,0,0,0.35); color: var(--text); font-size: 0.84rem; }
+    .btn-primary { background: var(--watch-bg); color: var(--watch-text); border: none; padding: 8px 14px; border-radius: 9px; font-weight: 800; cursor: pointer; }
+    .btn-ghost { background: transparent; color: var(--text-secondary); border: 1px solid var(--border); padding: 8px 12px; border-radius: 9px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" id="brandIcon">🩺</div>
+        <div>
+          <h1>Reproductive Planner • v2.15</h1>
+          <span id="modeSubtitle">الوضع العادي — وتيرة مريحة ومتوازنة</span>
+        </div>
+      </div>
+      <div class="top-actions">
+        <div class="mode-switcher">
+          <button type="button" class="mode-btn active" data-action="mode" data-m="normal">عادي</button>
+          <button type="button" class="mode-btn" data-action="mode" data-m="compressed">مضغوط</button>
+          <button type="button" class="mode-btn" data-action="mode" data-m="ultra">فائق</button>
+        </div>
+        <button type="button" class="icon-btn" id="soundBtn" data-action="sound" title="الصوت">🔊</button>
+        <button type="button" class="icon-btn" data-action="settings" title="الإعدادات">⚙️</button>
+      </div>
+    </header>
+
+    <section class="drawer" id="settingsDrawer">
+      <div class="settings-grid">
+        <div><label>تاريخ البدء</label><input id="startDate" type="date" /></div>
+        <div><label>تاريخ الامتحان</label><input id="examDate" type="date" /></div>
+        <div><label>بداية اليوم العادي</label><input id="normalStart" type="time" value="11:00" /></div>
+        <div><label>نهاية اليوم العادي</label><input id="normalEnd" type="time" value="21:00" /></div>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="btn-primary" style="flex:1;" data-action="rebuild">تحديث</button>
+          <button type="button" class="btn-ghost" data-action="reset">♻️</button>
+        </div>
+      </div>
+    </section>
+
+    <nav class="view-tabs">
+      <button type="button" class="view-tab active" data-action="view" data-v="tasks">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        مهام اليوم
+      </button>
+      <button type="button" class="view-tab" data-action="view" data-v="timetable">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+        Timetable
+      </button>
+      <button type="button" class="view-tab" data-action="view" data-v="calendar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="3"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        Calendar
+      </button>
+      <button type="button" class="view-tab" data-action="view" data-v="stats">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="12" width="4" height="9" rx="1"/><rect x="10" y="6" width="4" height="15" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/></svg>
+        الإحصائيات
+      </button>
+    </nav>
+
+    <main id="viewContainer"></main>
+  </div>
+
+  <script>
+    const DEFAULT_LECTURES = [
+      { id: "ana-1", subject: "Anatomy", title: "Bony pelvis and Joints & ligaments", hours: 5.0, pages_ref: "Ana ص 1–30", link: "https://youtu.be/HEENagk21v0", normalHours: 5.0, minHours: 4.0, extraLinks: [] },
+      { id: "his-1", subject: "Histology", title: "Ovary", hours: 4.0, pages_ref: "Histo ص 86–93", link: "https://youtu.be/YARnG6Z6u-E", normalHours: 4.0, minHours: 3.0, extraLinks: [] },
+      { id: "phy-1", subject: "Physiology", title: "Oogenesis + ovarian cycle", hours: 4.5, pages_ref: "Phy ص 2–10", link: "https://www.youtube.com/watch?v=LHEwaWbaBKM&t=42", normalHours: 4.5, minHours: 3.0, extraLinks: [] },
+      { id: "phy-2", subject: "Physiology", title: "Regulation of ovarian cycle + ovarian hormones (estrogen & progesterone)", hours: 5.5, pages_ref: "Phy ص 10–19", link: "https://www.youtube.com/watch?v=-z_xvgElNZE", normalHours: 5.5, minHours: 4.0, extraLinks: [] },
+      { id: "ana-2", subject: "Anatomy", title: "Muscles, nerves and vessels of pelvis", hours: 5.5, pages_ref: "Ana ص 31–55", link: "https://youtu.be/HEENagk21v0", normalHours: 5.5, minHours: 4.0, extraLinks: ["https://youtu.be/Yy3SBBZRo7w", "https://youtu.be/ox2cx_JGa_A"] },
+      { id: "his-2", subject: "Histology", title: "Fallopian tube & Uterus (menstrual cycle)", hours: 4.0, pages_ref: "Histo ص 94–100", link: "https://youtu.be/VqFfv8xgvyg", normalHours: 4.0, minHours: 3.0, extraLinks: ["https://youtu.be/BHep4Gas6_c", "https://youtu.be/ohJ7zImbzAA"] },
+      { id: "pat-1", subject: "Pathology", title: "Vulval, vaginal & placental patho", hours: 4.5, pages_ref: "Path ص 2–18", link: "https://www.youtube.com/watch?v=vf6sQCBkRew&t=1605", normalHours: 4.5, minHours: 3.0, extraLinks: [] },
+      { id: "his-3", subject: "Histology", title: "Vagina & placenta", hours: 3.5, pages_ref: "Histo ص 101–105", link: "https://youtu.be/qyw-4803e3Y", normalHours: 3.5, minHours: 2.5, extraLinks: ["https://youtu.be/U--58byw4AA"] },
+      { id: "phy-3", subject: "Physiology", title: "Menstrual cycle & Abnormalities of ovarian function", hours: 4.5, pages_ref: "Phy ص 20–26", link: "https://www.youtube.com/watch?v=LHEwaWbaBKM&t=945", normalHours: 4.5, minHours: 3.0, extraLinks: [] },
+      { id: "ana-3", subject: "Anatomy", title: "Pelvic fascia and peritoneum, Introduction to the anatomy of the female genital system. Anatomy of the ovary and uterine tube", hours: 4.0, pages_ref: "Ana ص 56–63, 83–91", link: "https://youtu.be/H8BcUP9xU6o", normalHours: 4.0, minHours: 2.5, extraLinks: ["https://youtu.be/bcWutDBY-EY"] },
+      { id: "phy-4", subject: "Physiology", title: "Pregnancy (fertilization & implantation) & Placenta", hours: 4.5, pages_ref: "Phy ص 27–33", link: "https://www.youtube.com/watch?v=zwC32rjFgow&t=203", normalHours: 4.5, minHours: 3.0, extraLinks: [] },
+      { id: "pat-2", subject: "Pathology", title: "Uterine diseases and tumors", hours: 5.5, pages_ref: "Path ص 18–32", link: "https://www.youtube.com/watch?v=vmI-JHHrwhM&t=1301", normalHours: 5.5, minHours: 4.0, extraLinks: [] },
+      { id: "ana-4", subject: "Anatomy", title: "Uterus and vagina", hours: 4.5, pages_ref: "Ana ص 64–82, 92–95", link: "https://youtu.be/f3vu7ahB3fk", normalHours: 4.5, minHours: 3.5, extraLinks: [] },
+      { id: "his-4", subject: "Histology", title: "Mammary gland", hours: 3.0, pages_ref: "Histo ص 106–108", link: "https://youtu.be/WphCnLi8kdk", normalHours: 3.0, minHours: 2.0, extraLinks: [] },
+      { id: "pat-3", subject: "Pathology", title: "Ovarian pathology", hours: 6.0, pages_ref: "Path ص 33–57", link: "https://www.youtube.com/watch?v=JSQaVWzewIM&t=311", normalHours: 6.0, minHours: 5.0, extraLinks: [] },
+      { id: "ana-5", subject: "Anatomy", title: "Development of female genital system", hours: 4.0, pages_ref: "Ana ص 96–107", link: "https://youtu.be/D_3FB-QWKQU", normalHours: 4.0, minHours: 2.5, extraLinks: [] },
+      { id: "pat-4", subject: "Pathology", title: "Trophoblastic diseases", hours: 4.0, pages_ref: "Path ص 57–66", link: "https://www.youtube.com/watch?v=JSQaVWzewIM", normalHours: 4.0, minHours: 2.5, extraLinks: [] },
+      { id: "phy-5", subject: "Physiology", title: "Labor + Lactation & Fetal & neonatal physiology", hours: 5.0, pages_ref: "Phy ص 34–40", link: "https://www.youtube.com/watch?v=zwC32rjFgow&t=7200", normalHours: 5.0, minHours: 4.0, extraLinks: [] }
+    ];
+
+    const STORAGE_KEY = 'repro_smart_planner_v2_15';
+    const STEPS = [
+      { key: 'video', label: 'مشاهدة' },
+      { key: 'summary', label: 'تلخيص' },
+      { key: 'book', label: 'الكتاب' },
+      { key: 'mcq', label: 'أسئلة' }
+    ];
+    const STEP_META = {
+      video: { label: 'مشاهدة', color: '#22d3ee', border: 'rgba(34,211,238,0.65)' },
+      summary: { label: 'تلخيص', color: '#818cf8', border: 'rgba(129,140,248,0.65)' },
+      book: { label: 'الكتاب', color: '#e879f9', border: 'rgba(232,121,249,0.65)' },
+      mcq: { label: 'أسئلة', color: '#a3e635', border: 'rgba(163,230,53,0.65)' }
+    };
+    const SUBJ_PALETTE = { Anatomy: '#38bdf8', Physiology: '#a78bfa', Histology: '#f472b6', Pathology: '#fb923c', Revision: '#34d399' };
+    const MODES_META = {
+      normal: { sub: 'الوضع العادي — وتيرة مريحة ومتوازنة', icon: '🌿', startM: 11*60, endM: 21*60, breakM: 60, compressRatio: 0 },
+      compressed: { sub: 'الوضع المضغوط — تركيز أعلى واستراحات أقصر', icon: '⚡', startM: 10*60, endM: 23*60, breakM: 30, compressRatio: 0.35 },
+      ultra: { sub: 'الوضع الفائق — أقصى سرعة قبل الامتحان', icon: '🔥', startM: 9*60, endM: 25*60, breakM: 30, compressRatio: 0.85 }
+    };
+
+    let audioCtx = null;
+    function getAudioCtx() {
+      try {
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (Ctx) audioCtx = new Ctx();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+        return audioCtx;
+      } catch (_) { return null; }
+    }
+    function playTone(freq, start, dur, vol = 0.08, type = 'sine', slideTo = null) {
+      const ctx = getAudioCtx(); if (!ctx) return;
+      try {
+        const osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.type = type; osc.frequency.setValueAtTime(freq, start);
+        if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, start + dur);
+        gain.gain.setValueAtTime(0.0001, start); gain.gain.linearRampToValueAtTime(vol, start + 0.012); gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+        osc.connect(gain); gain.connect(ctx.destination); osc.start(start); osc.stop(start + dur + 0.02);
+      } catch (_) {}
+    }
+    function playTickTickComplete() { if (state.soundMuted) return; const ctx = getAudioCtx(); if (!ctx) return; const now = ctx.currentTime; playTone(587.33, now, 0.11, 0.10, 'triangle'); playTone(880, now + 0.07, 0.16, 0.11, 'sine'); playTone(1174.66, now + 0.14, 0.28, 0.09, 'triangle'); }
+    function playNotionSubtask(idx) { if (state.soundMuted) return; const ctx = getAudioCtx(); if (!ctx) return; const base = [480, 540, 620, 720][idx % 4]; playTone(base, ctx.currentTime, 0.08, 0.08, 'triangle', base * 1.2); }
+    function playNotionUndo() { if (state.soundMuted) return; const ctx = getAudioCtx(); if (!ctx) return; playTone(400, ctx.currentTime, 0.09, 0.06, 'sine', 270); }
+    function playModeSwitchSound() { if (state.soundMuted) return; const ctx = getAudioCtx(); if (!ctx) return; const now = ctx.currentTime; playTone(440, now, 0.14, 0.06, 'triangle'); playTone(659.25, now + 0.06, 0.22, 0.06, 'sine'); }
+
+    function pad(n) { return String(n).padStart(2, '0'); }
+    function toDateStr(d) { return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
+    function todayStr() { return toDateStr(new Date()); }
+    function freshSteps() { return { video: false, summary: false, book: false, mcq: false }; }
+    function doneStepsCount(lec) { return lec && lec.steps ? STEPS.filter(s => !!lec.steps[s.key]).length : 0; }
+    function isDone(lec) { return doneStepsCount(lec) === 4; }
+    function lastCompletedStepColor(lec) {
+      if (!lec || !lec.steps) return '#64748b';
+      for (let i = STEPS.length - 1; i >= 0; i--) { if (lec.steps[STEPS[i].key]) return STEP_META[STEPS[i].key].color; }
+      return '#64748b';
+    }
+    function effectiveHoursFor(lec, compressRatio = 0) {
+      const base = lec.normalHours || lec.hours, floor = lec.minHours || Math.max(1.5, +(base * 0.72).toFixed(1));
+      return Math.max(0, +((base - (base - floor) * compressRatio) * ((4 - doneStepsCount(lec)) / 4)).toFixed(2));
+    }
+    function remainingHoursFor(lec) { return Math.max(0, +(lec.hours * ((4 - doneStepsCount(lec)) / 4)).toFixed(2)); }
+
+    let state = null;
+    try { state = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch (_) { state = null; }
+    if (!state || !Array.isArray(state.lectures) || !state.lectures.length) {
+      state = {
+        startDate: '2026-12-19', examDate: '2027-01-03', normalStart: '11:00', normalEnd: '21:00',
+        mode: 'normal', view: 'tasks', timetableLayout: 'vertical', calendarMode: 'month',
+        soundMuted: false, activeDayIdx: 0, openSubtasks: {}, expandedMainCards: {}, openStatsSubjects: {}, doneSectionCollapsed: false,
+        lectures: DEFAULT_LECTURES.map(l => ({ ...l, steps: freshSteps() })), schedule: []
+      };
+    }
+    state.timetableLayout = 'vertical'; state.calendarMode = 'month';
+    { const byId = {}; DEFAULT_LECTURES.forEach(l => { byId[l.id] = l; });
+      const have = {}; state.lectures.forEach(l => { have[l.id] = l; });
+      const changed = state.lectures.length !== DEFAULT_LECTURES.length || state.lectures.some(l => !byId[l.id]) || DEFAULT_LECTURES.some(l => !have[l.id]) || state.lectures.map(l => l.id).join() !== DEFAULT_LECTURES.map(l => l.id).join();
+      state.lectures = DEFAULT_LECTURES.map(d => have[d.id] ? { ...have[d.id], title: d.title, steps: { ...freshSteps(), ...(have[d.id].steps || {}) } } : { ...d, steps: freshSteps() });
+      if (changed) state.needsRebuild = true;
+      if (Array.isArray(state.schedule)) state.schedule.forEach(d => (d.slots || []).concat(d.doneSlots || []).forEach(sl => { if (sl.lectureId && byId[sl.lectureId]) sl.title = byId[sl.lectureId].title; })); }
+    state.openSubtasks = state.openSubtasks || {};
+    state.expandedMainCards = state.expandedMainCards || {};
+    state.openStatsSubjects = state.openStatsSubjects || {};
+
+    function save() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {} }
+    function parseHHMM(hhmm) { const [h, m] = String(hhmm || '11:00').split(':').map(Number); return (Number.isFinite(h) ? h : 11) * 60 + (Number.isFinite(m) ? m : 0); }
+    function fmtMin(m) { const norm = ((m % 1440) + 1440) % 1440, h = Math.floor(norm / 60), min = norm % 60; return `${h%12===0?12:h%12}:${pad(min)} ${h>=12?'م':'ص'}`; }
+    function fmtDuration(mins) { const h = Math.floor(mins / 60), m = Math.round(mins % 60); return h && m ? `${h}س ${m}د` : h ? `${h}س` : `${m}د`; }
+    function dateRange(s, e) { const out = [], cur = new Date(s + 'T00:00:00'), end = new Date(e + 'T00:00:00'); while (cur <= end) { out.push(toDateStr(cur)); cur.setDate(cur.getDate() + 1); } return out.length ? out : [s]; }
+    function subjBadge(s) { return ({ Anatomy: 'b-ana', Physiology: 'b-phy', Histology: 'b-his', Pathology: 'b-pat', Revision: 'b-rev' })[s] || 'b-ana'; }
+    function subjCardClass(s) { return ({ Anatomy: 'subj-ana', Physiology: 'subj-phy', Histology: 'subj-his', Pathology: 'subj-pat', Revision: 'subj-rev' })[s] || ''; }
+    function formatDayAr(d) { return new Date(d + 'T00:00:00').toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' }); }
+    function progressColor(pct) {
+      if (!pct || pct <= 0) return '#64748b';
+      const stops = [[25, [240, 128, 128]], [50, [250, 204, 21]], [75, [251, 146, 60]], [100, [34, 197, 94]]];
+      const hex = (c) => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+      if (pct <= stops[0][0]) return hex(stops[0][1]);
+      for (let i = 1; i < stops.length; i++) {
+        if (pct <= stops[i][0]) { const [p0, c0] = stops[i - 1], [p1, c1] = stops[i], t = (pct - p0) / (p1 - p0); return hex(c0.map((v, j) => v + (c1[j] - v) * t)); }
+      }
+      return hex(stops[stops.length - 1][1]);
+    }
+
+    function ringSvg(pct, size = 44, stroke = 4, color = '#10b981') {
+      const r = (size - stroke) / 2, c = 2 * Math.PI * r, off = c - (pct / 100) * c;
+      return `<div style="position:relative;width:${size}px;height:${size}px;display:grid;place-items:center;flex-shrink:0;"><svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="transform:rotate(-90deg)"><circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="${stroke}"/><circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${off}"/></svg><span style="position:absolute;font-size:${Math.max(9, Math.round(size*0.23))}px;font-weight:900;color:${color};">${pct}%</span></div>`;
+    }
+    function collapseBtnHtml(action, id, isOpen) {
+      return `<button type="button" class="collapse-btn ${isOpen ? 'is-open' : ''}" data-action="${action}" data-id="${id}" title="طي / إسدال"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg></button>`;
+    }
+
+    function buildRevisionTasks() {
+      return [
+        { id: 'rev-1', subject: 'Revision', title: 'مراجعة شاملة Anatomy + حل امتحانات سابقة', hours: 4.0, isRevision: true },
+        { id: 'rev-2', subject: 'Revision', title: 'مراجعة شاملة Physiology + حل امتحانات سابقة', hours: 4.0, isRevision: true },
+        { id: 'rev-3', subject: 'Revision', title: 'مراجعة شاملة Histology + Pathology', hours: 4.5, isRevision: true },
+        { id: 'rev-4', subject: 'Revision', title: 'مراجعة ليلة الامتحان (أهم النقاط وملخصاتك)', hours: 5.0, isRevision: true }
+      ];
+    }
+    function packItemsIntoDays(items, dates, startM, endM, breakM) {
+      const days = dates.map(date => ({ date, slots: [] }));
+      const q = items.map(x => ({ ...x, remMins: Math.round(x.hours * 60) }));
+      let idx = 0;
+      for (const day of days) {
+        let cur = startM, placed = false;
+        while (idx < q.length && cur < endM) {
+          if (placed) { if (cur + breakM + 30 > endM) break; day.slots.push({ type: 'break', start: cur, end: cur + breakM, mins: breakM }); cur += breakM; }
+          const item = q[idx], avail = endM - cur;
+          if (avail < 45) break;
+          const take = Math.min(avail, item.remMins);
+          day.slots.push({ type: item.isRevision ? 'revision' : 'study', lectureId: item.id, subject: item.subject, title: item.title, start: cur, end: cur + take, mins: take });
+          placed = true; item.remMins -= take; cur += take;
+          if (item.remMins <= 0) idx++;
+        }
+      }
+      return days;
+    }
+    function buildScheduleForMode(modeKey) {
+      const m = MODES_META[modeKey] || MODES_META.normal;
+      const startM = modeKey === 'normal' ? parseHHMM(state.normalStart || '11:00') : m.startM;
+      const endM = modeKey === 'normal' ? parseHHMM(state.normalEnd || '21:00') : m.endM;
+      const pending = state.lectures.filter(l => !isDone(l));
+      const dates = dateRange(state.startDate, state.examDate);
+      const studyDates = dates.length > 1 ? dates.slice(0, -1) : dates;
+      const items = [...pending.map(l => ({ ...l, hours: effectiveHoursFor(l, m.compressRatio) })).filter(l => l.hours > 0), ...buildRevisionTasks()];
+      const days = packItemsIntoDays(items, studyDates, startM, endM, m.breakM);
+      const keptDone = [];
+      (state.schedule || []).forEach(d => (d.slots || []).concat(d.doneSlots || []).forEach(sl => {
+        if (!sl.lectureId) return;
+        const l = state.lectures.find(x => x.id === sl.lectureId);
+        if (l && isDone(l)) keptDone.push({ date: d.date, slot: { ...sl } });
+      }));
+      const keptIds = new Set();
+      keptDone.forEach(({ date, slot }) => {
+        const d = days.find(x => x.date === date) || days[0];
+        if (!d || keptIds.has(slot.lectureId + '@' + d.date)) return;
+        keptIds.add(slot.lectureId + '@' + d.date); keptIds.add(slot.lectureId);
+        (d.doneSlots = d.doneSlots || []).push(slot);
+      });
+      state.lectures.filter(l => isDone(l) && !keptIds.has(l.id)).forEach(l => {
+        const d = days[0]; if (!d) return;
+        const st = d.slots[0] && d.slots[0].start != null ? d.slots[0].start : startM, mins = Math.round((l.hours || 0) * 60);
+        (d.doneSlots = d.doneSlots || []).push({ type: 'study', lectureId: l.id, subject: l.subject, title: l.title, start: st, end: st + mins, mins });
+      });
+      if (dates.length > 1) days.push({ date: dates[dates.length - 1], isExamDay: true, slots: [{ type: 'exam', title: '🎓 يوم امتحان موديول Reproductive — بالتوفيق!' }] });
+      return days;
+    }
+
+    function rescheduleAfterUndo(lecId) {
+      const keepIdx = state.activeDayIdx || 0;
+      state.schedule = buildScheduleForMode(state.mode || 'normal');
+      state.activeDayIdx = Math.min(keepIdx, Math.max(0, state.schedule.length - 1));
+      const cur = state.schedule[state.activeDayIdx];
+      if (cur && cur.slots.some(s => s.lectureId === lecId)) return;
+      const j = state.schedule.findIndex(d => d.slots.some(s => s.lectureId === lecId));
+      if (j >= 0) state.activeDayIdx = j;
+    }
+    function getDayStats(day) {
+      if (!day || !day.slots) return { total: 0, done: 0, pct: 0, mins: 0, doneMins: 0 };
+      const allSlots = day.slots.concat(day.doneSlots || []);
+      const studySlots = allSlots.filter(s => s.type === 'study');
+      const mins = allSlots.filter(s => s.type === 'study' || s.type === 'revision').reduce((a, b) => a + b.mins, 0);
+      const total = studySlots.length;
+      if (!total) return { total: 0, done: 0, pct: 0, mins, doneMins: 0 };
+      let stepsSum = 0, doneLecCount = 0, doneMins = 0;
+      for (const s of studySlots) {
+        const l = state.lectures.find(x => x.id === s.lectureId);
+        if (l) {
+          const dc = doneStepsCount(l);
+          stepsSum += dc;
+          doneMins += Math.round(s.mins * (dc / 4));
+          if (isDone(l)) doneLecCount++;
+        }
+      }
+      return { total, done: doneLecCount, pct: Math.round((stepsSum / (total * 4)) * 100), mins, doneMins };
+    }
+
+    function renderDayNav(day, idx) {
+      const isToday = day.date === todayStr();
+      return `<nav class="day-nav"><button type="button" class="nav-btn" data-action="step-day" data-d="-1" ${idx===0?'disabled':''}>→ السابق</button><div class="day-center"><div class="day-label">${formatDayAr(day.date)} ${isToday?'<span class="subj-tag" style="background:var(--mode-bg);color:var(--mode-color);">اليوم</span>':''}</div><div class="day-sub">${day.isExamDay?'يوم الامتحان':`إجمالي المذاكرة: ${fmtDuration(getDayStats(day).mins)}`}</div></div><button type="button" class="nav-btn" data-action="step-day" data-d="1" ${idx===state.schedule.length-1?'disabled':''}>التالي ←</button></nav>`;
+    }
+
+    function render() {
+      const modeKey = state.mode || 'normal', meta = MODES_META[modeKey] || MODES_META.normal;
+      document.documentElement.setAttribute('data-mode', modeKey);
+      document.getElementById('brandIcon').textContent = meta.icon;
+      document.getElementById('modeSubtitle').textContent = meta.sub;
+      document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.m === modeKey));
+      document.querySelectorAll('.view-tab').forEach(t => t.classList.toggle('active', t.dataset.v === state.view));
+      document.getElementById('soundBtn').textContent = state.soundMuted ? '🔇' : '🔊';
+      document.getElementById('startDate').value = state.startDate;
+      document.getElementById('examDate').value = state.examDate;
+      document.getElementById('normalStart').value = state.normalStart;
+      document.getElementById('normalEnd').value = state.normalEnd;
+
+      const idx = Math.max(0, Math.min(state.activeDayIdx || 0, state.schedule.length - 1));
+      state.activeDayIdx = idx;
+      const day = state.schedule[idx] || { date: todayStr(), slots: [] };
+      const container = document.getElementById('viewContainer');
+
+      if (state.view === 'tasks') {
+        const ds = getDayStats(day), dayCol = progressColor(ds.pct);
+        const pendingCards = [], doneCards = [];
+        for (const s of day.slots.concat(day.doneSlots || [])) {
+          if (s.type === 'exam') { pendingCards.push(`<div class="task-card done-simple" style="text-align:center;padding:24px;">${s.title}</div>`); continue; }
+          if (s.type === 'break') { pendingCards.push(`<div class="break-row"><span>☕ استراحة</span><span>${fmtMin(s.start)} – ${fmtMin(s.end)} (${fmtDuration(s.mins)})</span></div>`); continue; }
+          if (s.type === 'revision') { pendingCards.push(`<div class="task-card subj-rev"><h3 class="task-title">${s.title}</h3><div class="task-meta-lines"><div class="task-meta-line"><span class="subj-tag b-rev">مراجعة</span><span class="pill">${fmtMin(s.start)} – ${fmtMin(s.end)}</span><span class="pill pill-dur">⏱️ ${fmtDuration(s.mins)}</span></div></div></div>`); continue; }
+          const lec = state.lectures.find(l => l.id === s.lectureId); if (!lec) continue;
+          const lecDone = isDone(lec), doneCount = doneStepsCount(lec), subPct = Math.round((doneCount / 4) * 100);
+          const ringCol = doneCount > 0 ? progressColor(subPct) : '#64748b';
+          const stepsHtml = STEPS.map((st, i) => `<div class="step-item ${lec.steps[st.key]?'checked':''}" data-step="${st.key}" data-action="step" data-id="${lec.id}" data-key="${st.key}" data-idx="${i}"><span class="step-check">${lec.steps[st.key]?'✓':''}</span><span>${st.label}</span></div>`).join('');
+          const watchBtn = lec.link ? `<a class="watch-btn" href="${lec.link}" target="_blank" rel="noopener">▶ مشاهدة المحاضرة</a>` : '';
+          const compactWatch = lec.link ? `<a class="watch-btn compact-watch" href="${lec.link}" target="_blank" rel="noopener">▶ مشاهدة</a>` : '';
+          const extras = (lec.extraLinks || []).map((u, i) => `<a class="extra-chip" href="${u}" target="_blank" rel="noopener">جزء ${i+2} ↗</a>`).join('');
+          const metaLinesHtml = `<div class="task-meta-lines"><div class="task-meta-line"><span class="subj-tag ${subjBadge(lec.subject)}">${lec.subject}</span>${lec.pages_ref?`<span class="pill">${lec.pages_ref}</span>`:''}</div><div class="task-meta-line"><span class="pill pill-dur">⏱️ ${fmtDuration(s.mins)}</span><span class="pill">${fmtMin(s.start)} – ${fmtMin(s.end)}</span></div></div>`;
+
+          if (lecDone) {
+            const isDoneOpen = !!state.openSubtasks[lec.id];
+            doneCards.push(`
+              <div class="task-card done-simple ${!isDoneOpen?'is-collapsed':''}">
+                <div class="task-header">
+                  <div style="flex:1;min-width:0;">
+                    <h3 class="task-title">${lec.title}</h3>
+                    ${isDoneOpen ? metaLinesHtml : `<div class="task-meta-lines"><div class="task-meta-line"><span class="subj-tag ${subjBadge(lec.subject)}">${lec.subject}</span></div></div>`}
+                  </div>
+                  <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+                    ${!isDoneOpen ? `<div class="sub-ring-wrap">${ringSvg(subPct, 40, 4, ringCol)}</div>` : ''}
+                    ${collapseBtnHtml('toggle-sub', lec.id, isDoneOpen)}
+                    <button type="button" class="main-check checked" data-action="mark-all" data-id="${lec.id}">✓</button>
+                  </div>
+                </div>
+                <div class="task-body-collapsible">
+                  <div class="action-row">${extras}</div>
+                  <div class="subtasks-box open">
+                    <div class="subtasks-header">
+                      <button type="button" class="subtasks-toggle-btn" data-action="toggle-sub" data-id="${lec.id}">
+                        <div class="subtasks-toggle-top"><span>المهام الفرعية (4/4)</span><span style="color:${ringCol};font-weight:900;">100%</span></div>
+                        <div class="mini-bar-track"><div class="mini-bar-fill" style="width:100%;background:${ringCol};"></div></div>
+                      </button>
+                      ${collapseBtnHtml('toggle-sub', lec.id, true)}
+                    </div>
+                    <div class="subtasks-body">${stepsHtml}</div>
+                  </div>
+                </div>
+              </div>`);
+          } else {
+            const isExpanded = !!state.expandedMainCards[lec.id], isOpen = !!state.openSubtasks[lec.id];
+            pendingCards.push(`
+              <div class="task-card ${subjCardClass(lec.subject)} ${!isExpanded?'collapsed-main':''}">
+                <div class="task-header">
+                  <div style="flex:1;min-width:0;">
+                    <h3 class="task-title">${lec.title}</h3>
+                    ${isExpanded ? metaLinesHtml : `<div class="task-meta-lines"><div class="task-meta-line"><span class="subj-tag ${subjBadge(lec.subject)}">${lec.subject}</span>${compactWatch}</div></div>`}
+                  </div>
+                  <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+                    ${!isExpanded ? `<div class="sub-ring-wrap">${ringSvg(subPct, 40, 4, ringCol)}</div>` : ''}
+                    ${collapseBtnHtml('toggle-main', lec.id, isExpanded)}
+                    <button type="button" class="main-check" data-action="mark-all" data-id="${lec.id}">✓</button>
+                  </div>
+                </div>
+                <div class="task-body-collapsible">
+                  <div class="action-row">${watchBtn}${extras}</div>
+                  <div class="subtasks-box ${isOpen?'open':''}">
+                    <div class="subtasks-header">
+                      <button type="button" class="subtasks-toggle-btn" data-action="toggle-sub" data-id="${lec.id}">
+                        <div class="subtasks-toggle-top"><span>المهام الفرعية (${doneCount}/4)</span><span style="color:${ringCol};font-weight:900;">${subPct}%</span></div>
+                        <div class="mini-bar-track"><div class="mini-bar-fill" style="width:${subPct}%;background:${ringCol};"></div></div>
+                      </button>
+                      ${collapseBtnHtml('toggle-sub', lec.id, isOpen)}
+                    </div>
+                    <div class="subtasks-body">${stepsHtml}</div>
+                  </div>
+                </div>
+              </div>`);
+          }
+        }
+        const doneSectionHtml = doneCards.length ? `<button type="button" class="done-section-header" data-action="toggle-done-sec"><span>✓ المهام المنجزة (${doneCards.length})</span><span class="done-section-chevron ${!state.doneSectionCollapsed?'is-open':''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg></span></button><div class="tasks-stack" style="margin-top:10px;${state.doneSectionCollapsed?'display:none;':''}">${doneCards.join('')}</div>` : '';
+        container.innerHTML = `<section class="today-progress-card"><div class="progress-meta"><div class="progress-stats"><span>إنجاز اليوم: <strong>${ds.done}</strong> / <strong>${ds.total}</strong></span><span>مدة اليوم: <strong>${fmtDuration(ds.mins)}</strong></span></div><strong style="color:${dayCol};">${ds.pct}%</strong></div><div class="progress-track"><div class="progress-fill" style="width:${ds.pct}%;background:${dayCol};"></div></div></section>${renderDayNav(day, idx)}<div class="tasks-stack">${pendingCards.join('') || '<div class="task-card">يوم راحة.</div>'}</div>${doneSectionHtml}`;
+        return;
+      }
+
+      if (state.view === 'timetable') {
+        const isHoriz = state.timetableLayout === 'horizontal';
+        const toolbar = `<div class="subview-toolbar"><span style="font-size:0.84rem;font-weight:800;color:var(--text-secondary);">الخط الزمني</span><div class="seg-group"><button type="button" class="seg-btn ${!isHoriz?'active':''}" data-action="tt-layout" data-l="vertical">↕ رأسي</button><button type="button" class="seg-btn ${isHoriz?'active':''}" data-action="tt-layout" data-l="horizontal">↔ أفقي</button></div></div>`;
+        const slots = day.slots;
+        const START_COL = '#22c55e', END_COL = '#f43f5e';
+        const hasTimes = (x) => x && x.start != null && x.end != null;
+        const markHtml = (cls, time, col, cap) => `<div class="${cls}"${col ? ` style="--mc:${col}"` : ''}>${time}${cap ? `<span class="tt-mark-cap">${cap}</span>` : ''}</div>`;
+        const GRAY = '#94a3b8';
+        const isBrk = (x) => !!x && x.type === 'break';
+        const marksFor = (i, startCls, endCls) => {
+          const x = slots[i], prev = slots[i - 1], next = slots[i + 1];
+          if (!hasTimes(x)) return '';
+          const first = i === 0, last = i === slots.length - 1;
+          const startCol = first ? START_COL : (isBrk(x) || isBrk(prev) ? GRAY : '');
+          let out = markHtml(startCls, fmtMin(x.start), startCol, first ? 'بداية اليوم' : '');
+          if (last || !hasTimes(next) || next.start !== x.end) out += markHtml(endCls, fmtMin(x.end), last ? END_COL : (isBrk(x) ? GRAY : ''), last ? 'نهاية اليوم' : '');
+          return out;
+        };
+        if (isHoriz) {
+          const nodes = slots.map((x, i) => {
+            if (x.type === 'exam') return `<div class="tt-h-node"><strong>🎓 امتحان</strong><span>${x.title}</span></div>`;
+            const marks = marksFor(i, 'tt-h-mark start', 'tt-h-mark end');
+            if (x.type === 'break') return `<div class="tt-h-node break-node">${marks}<strong>☕ استراحة</strong><span class="pill">${fmtDuration(x.mins)}</span></div>`;
+            return `<div class="tt-h-node">${marks}<strong class="tt-title">${x.title}</strong><div style="display:flex;justify-content:space-between;align-items:center;"><span class="subj-tag ${subjBadge(x.subject)}">${x.subject}</span><span class="pill pill-dur">${fmtDuration(x.mins)}</span></div></div>`;
+          }).join('');
+          container.innerHTML = `${renderDayNav(day, idx)}<div class="timetable-wrap">${toolbar}<div class="tt-horiz-rail">${nodes || 'لا توجد حصص.'}</div></div>`;
+          return;
+        }
+        const rows = slots.map((x, i) => {
+          if (x.type === 'exam') return `<div class="tt-row"><div class="tt-mark top">اليوم</div><div class="tt-block"><span class="tt-title">${x.title}</span></div></div>`;
+          const marks = marksFor(i, 'tt-mark top', 'tt-mark bottom');
+          if (x.type === 'break') return `<div class="tt-row break-row-tt">${marks}<div class="tt-block break"><span>☕ استراحة</span><span class="pill">${fmtDuration(x.mins)}</span></div></div>`;
+          return `<div class="tt-row">${marks}<div class="tt-block"><div><div class="tt-title">${x.title}</div><span class="subj-tag ${subjBadge(x.subject)}">${x.subject}</span></div><span class="pill pill-dur">${fmtDuration(x.mins)}</span></div></div>`;
+        }).join('');
+        const vertContent = rows || 'لا توجد حصص.';
+        container.innerHTML = `${renderDayNav(day, idx)}<div class="timetable-wrap">${toolbar}<div class="tt-vertical-rail">${vertContent}</div></div>`;
+        return;
+      }
+
+      if (state.view === 'calendar') {
+        const calMode = state.calendarMode || 'month';
+        const toolbar = `<div class="subview-toolbar"><span style="font-size:0.84rem;font-weight:800;color:var(--text-secondary);">التقويم</span><div class="seg-group"><button type="button" class="seg-btn ${calMode==='month'?'active':''}" data-action="cal-mode" data-m="month">▦ شهر</button><button type="button" class="seg-btn ${calMode==='week'?'active':''}" data-action="cal-mode" data-m="week">◫ أسبوع</button><button type="button" class="seg-btn ${calMode==='cards'?'active':''}" data-action="cal-mode" data-m="cards">▤ بطاقات</button></div></div>`;
+        const dows = ['سبت', 'أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة'].map(d => `<div class="cal-dow">${d}</div>`).join('');
+        if (calMode === 'month' || calMode === 'week') {
+          const startW = calMode === 'week' ? Math.floor(idx / 7) * 7 : 0;
+          const list = calMode === 'week' ? state.schedule.slice(startW, startW + 7) : state.schedule;
+          const first = new Date((list[0]?.date || todayStr()) + 'T00:00:00');
+          const blanks = calMode === 'month' ? Array.from({ length: (first.getDay() + 1) % 7 }, () => `<div></div>`).join('') : '';
+          const sqs = list.map((d, o) => {
+            const i = startW + o, ds = getDayStats(d), isT = d.date === todayStr();
+            const lvl = d.isExamDay || ds.pct === 100 ? 'lvl-3' : ds.pct >= 50 ? 'lvl-2' : ds.done > 0 ? 'lvl-1' : '';
+            const dots = d.slots.concat(d.doneSlots || []).filter(s => s.type === 'study').map(s => { const l = state.lectures.find(x => x.id === s.lectureId); return `<span class="cal-dot ${l && isDone(l)?'done':''}"></span>`; }).join('');
+            return `<div class="cal-cell"><div class="cal-sq ${lvl} ${isT?'today':''}" data-action="open-day" data-i="${i}"><span class="cal-sq-num">${Number(d.date.slice(8))}</span><div class="cal-sq-dots">${dots}</div></div><span class="cal-sq-pct-out" style="color:${progressColor(ds.pct)};">${d.isExamDay?'🎓':ds.pct+'%'}</span></div>`;
+          }).join('');
+          container.innerHTML = `<div class="cal-wrap">${toolbar}<div class="${calMode==='week'?'cal-week-grid':'cal-month-grid'}">${dows}${blanks}${sqs}</div></div>`;
+          return;
+        }
+        const daysHtml = state.schedule.map((d, i) => {
+          const ds = getDayStats(d), isT = d.date === todayStr();
+          const items = d.slots.concat(d.doneSlots || []).filter(s => s.type === 'study' || s.type === 'revision').map(s => `<div class="cal-item">• ${s.title}</div>`).join('');
+          return `<div class="cal-day ${isT?'today':''}" data-action="open-day" data-i="${i}"><div class="cal-day-head"><span>${d.date.slice(5)}</span><span style="color:${progressColor(ds.pct)};">${d.isExamDay?'🎓':ds.pct+'%'}</span></div>${items || '<div class="cal-item">راحة</div>'}</div>`;
+        }).join('');
+        container.innerHTML = `<div class="cal-wrap">${toolbar}<div class="cal-grid">${daysHtml}</div></div>`;
+        return;
+      }
+
+      const ds = getDayStats(day);
+      const weekSlice = state.schedule.slice(idx, idx + 7);
+      const weekStats = weekSlice.reduce((a, d) => { const s = getDayStats(d); a.pctSum += s.pct; a.count += 1; a.done += s.done; a.total += s.total; a.mins += s.mins; return a; }, { pctSum: 0, count: 0, done: 0, total: 0, mins: 0 });
+      const weekPct = weekStats.count ? Math.round(weekStats.pctSum / weekStats.count) : 0;
+      const modTotal = state.lectures.length, modDone = state.lectures.filter(isDone).length;
+      const modStepsDone = state.lectures.reduce((a, b) => a + doneStepsCount(b), 0);
+      const modPct = modTotal ? Math.round((modStepsDone / (modTotal * 4)) * 100) : 0;
+      const modRemHours = state.lectures.reduce((a, b) => a + remainingHoursFor(b), 0);
+
+      const chartDays = state.schedule.filter(d => !d.isExamDay);
+      const maxMins = Math.max(180, ...chartDays.map(d => getDayStats(d).mins));
+      const dailyBars = chartDays.map((d, i) => {
+        const dsDay = getDayStats(d);
+        const totalH = Math.max(8, Math.round((dsDay.mins / maxMins) * 82));
+        const doneH = dsDay.doneMins > 0 ? Math.max(6, Math.round((dsDay.doneMins / maxMins) * 82)) : 0;
+        const x = i * 46 + 18;
+        const totalHrsLabel = (dsDay.mins / 60).toFixed(1);
+        const doneHrsLabel = (dsDay.doneMins / 60).toFixed(1);
+        const innerY = 112 - doneH;
+        const doneLabelY = doneH > 0 ? Math.max(16, innerY - 4) : null;
+        return `
+          <text x="${x+16}" y="${112 - totalH - 6}" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-weight="800">${totalHrsLabel}س</text>
+          <rect x="${x}" y="${112 - totalH}" width="32" height="${totalH}" rx="6" fill="var(--mode-color)" opacity="${i===idx?'0.35':'0.20'}"></rect>
+          ${doneH > 0 ? `
+            <rect x="${x+5}" y="${innerY}" width="22" height="${doneH}" rx="5" fill="#10b981"></rect>
+            <text x="${x+16}" y="${doneLabelY}" text-anchor="middle" fill="#34d399" font-size="9" font-weight="900">${doneHrsLabel}س</text>
+          ` : ''}
+          <text x="${x+16}" y="130" text-anchor="middle" fill="#cbd5e1" font-size="9.5">${d.date.slice(8)}</text>`;
+      }).join('');
+
+      const subjects = ['Physiology', 'Anatomy', 'Pathology', 'Histology'];
+      const subjBars = subjects.map((subj, i) => {
+        const list = state.lectures.filter(l => l.subject === subj), n = Math.max(1, list.length);
+        const pctS = Math.round((list.reduce((a, b) => a + doneStepsCount(b), 0) / (n * 4)) * 100);
+        const col = SUBJ_PALETTE[subj], barCol = pctS === 0 ? '#64748b' : col;
+        const x = i * 145 + 36, h = Math.max(6, Math.round((pctS / 100) * 90)), y = 104 - h;
+        return `<rect x="${x}" y="${y}" width="84" height="${h}" rx="8" fill="${barCol}"></rect><text x="${x+42}" y="${y-6}" text-anchor="middle" fill="${barCol}" font-size="11" font-weight="800">${pctS}%</text><text x="${x+42}" y="126" text-anchor="middle" fill="${col}" font-size="11" font-weight="800">${subj}</text>`;
+      }).join('');
+
+      const stepBars = STEPS.map((st, i) => {
+        const metaStep = STEP_META[st.key], count = state.lectures.filter(l => l.steps[st.key]).length;
+        const pctStep = modTotal ? Math.round((count / modTotal) * 100) : 0;
+        const barCol = pctStep === 0 ? '#64748b' : metaStep.color;
+        const x = i * 145 + 36, h = Math.max(6, Math.round((pctStep / 100) * 92)), y = 106 - h;
+        return `<rect x="${x}" y="${y}" width="84" height="${h}" rx="8" fill="${barCol}"></rect><text x="${x+42}" y="${y-6}" text-anchor="middle" fill="${barCol}" font-size="11" font-weight="800">${pctStep}%</text><text x="${x+42}" y="128" text-anchor="middle" fill="${metaStep.color}" font-size="11" font-weight="800">${metaStep.label}</text>`;
+      }).join('');
+
+      const subjSubtaskBars = subjects.map((subj, i) => {
+        const list = state.lectures.filter(l => l.subject === subj), n = Math.max(1, list.length);
+        const subjPct = Math.round((list.reduce((a, b) => a + doneStepsCount(b), 0) / (n * 4)) * 100);
+        const vP = Math.round((list.filter(l => l.steps.video).length / n) * 100);
+        const sP = Math.round((list.filter(l => l.steps.summary).length / n) * 100);
+        const bP = Math.round((list.filter(l => l.steps.book).length / n) * 100);
+        const mP = Math.round((list.filter(l => l.steps.mcq).length / n) * 100);
+        const bx = i * 155 + 14;
+        const vals = [
+          { p: subjPct, c: SUBJ_PALETTE[subj] },
+          { p: vP, c: STEP_META.video.color },
+          { p: sP, c: STEP_META.summary.color },
+          { p: bP, c: STEP_META.book.color },
+          { p: mP, c: STEP_META.mcq.color }
+        ];
+        const bars = vals.map((v, k) => {
+          const h = Math.max(4, Math.round((v.p / 100) * 84));
+          const x = bx + k * 24;
+          const col = v.p === 0 ? '#64748b' : v.c;
+          return `<rect x="${x}" y="${106 - h}" width="20" height="${h}" rx="4" fill="${col}"></rect><text x="${x+10}" y="${102 - h}" text-anchor="middle" fill="${col}" font-size="8" font-weight="800">${v.p}%</text>`;
+        }).join('');
+        return `${bars}<text x="${bx + 58}" y="127" text-anchor="middle" fill="${SUBJ_PALETTE[subj]}" font-size="11" font-weight="800">${subj}</text>`;
+      }).join('');
+
+      const subjHtml = subjects.map(subj => {
+        const list = state.lectures.filter(l => l.subject === subj), n = Math.max(1, list.length);
+        const pctS = Math.round((list.reduce((a, b) => a + doneStepsCount(b), 0) / (n * 4)) * 100);
+        const c = SUBJ_PALETTE[subj];
+        const isOpen = !!state.openStatsSubjects[subj];
+        const rows = STEPS.map((st, idxStep) => {
+          const doneCount = list.filter(l => l.steps[st.key]).length;
+          const p = Math.round((doneCount / n) * 100);
+          const allChecked = doneCount === list.length && list.length > 0;
+          const metaStep = STEP_META[st.key];
+          return `
+            <div class="mini-sub-pill" style="border-color:${metaStep.border};color:${metaStep.color};flex-wrap:wrap;row-gap:7px;">
+              <span style="display:inline-flex;align-items:center;gap:6px;font-weight:800;padding:0;">${st.label}</span>
+              <span style="display:inline-flex;align-items:center;gap:8px;color:${p===0?'#64748b':metaStep.color};">(${doneCount}/${list.length}) ${ringSvg(p, 34, 3.5, progressColor(p))}</span>
+              <div class="mini-bar-track" style="flex-basis:100%;width:100%;"><div class="mini-bar-fill" style="width:${p}%;background:${progressColor(p)};"></div></div>
+            </div>`;
+        }).join('');
+        return `
+          <div class="subj-acc ${isOpen?'open':''}">
+            <button type="button" class="subj-acc-btn" data-action="toggle-stat-subj" data-subj="${subj}">
+              <div class="subj-stat-top">
+                <span style="color:${c};">${subj} (${list.filter(isDone).length}/${list.length})</span>
+                <span style="display:flex;align-items:center;gap:8px;color:${pctS===0?'#64748b':c};">${ringSvg(pctS, 38, 4, progressColor(pctS))} <span class="collapse-btn ${isOpen?'is-open':''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg></span></span>
+              </div>
+              <div class="progress-track"><div class="progress-fill" style="width:${pctS}%;background:${c};"></div></div>
+            </button>
+            <div class="subj-acc-body">
+              <div class="mini-sub-grid">${rows}</div>
+            </div>
+          </div>`;
+      }).join('');
+
+      container.innerHTML = `
+        <div class="stats-grid">
+          <div class="stat-card"><h3>إحصائيات اليوم</h3><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;"><div class="stat-num" style="color:${progressColor(ds.pct)};margin:0;">${ds.pct}%</div>${ringSvg(ds.pct, 56, 5, progressColor(ds.pct))}</div><div class="progress-track" style="margin-bottom:8px;"><div class="progress-fill" style="width:${ds.pct}%;background:${progressColor(ds.pct)};"></div></div><div class="stat-sub">${ds.done}/${ds.total} محاضرات • ${fmtDuration(ds.mins)}</div></div>
+          <div class="stat-card"><h3>إحصائيات الأسبوع</h3><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;"><div class="stat-num" style="color:${progressColor(weekPct)};margin:0;">${weekPct}%</div>${ringSvg(weekPct, 56, 5, progressColor(weekPct))}</div><div class="progress-track" style="margin-bottom:8px;"><div class="progress-fill" style="width:${weekPct}%;background:${progressColor(weekPct)};"></div></div><div class="stat-sub">${weekStats.done}/${weekStats.total} محاضرات • ${fmtDuration(weekStats.mins)}</div></div>
+          <div class="stat-card"><h3>المديول كامل</h3><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;"><div class="stat-num" style="color:${progressColor(modPct)};margin:0;">${modPct}%</div>${ringSvg(modPct, 56, 5, progressColor(modPct))}</div><div class="progress-track" style="margin-bottom:8px;"><div class="progress-fill" style="width:${modPct}%;background:${progressColor(modPct)};"></div></div><div class="stat-sub">${modDone}/${modTotal} • متبقي ${modRemHours.toFixed(1)}س</div></div>
+        </div>
+        <div class="chart-box">
+          <h3>ساعات المذاكرة اليومية</h3>
+          <div class="legend-row">
+            <span class="legend-item"><span class="legend-swatch" style="background:#10b981;"></span>الساعات المنجزة</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:var(--mode-color);opacity:0.35;"></span>ساعات اليوم</span>
+          </div>
+          <svg viewBox="0 0 ${Math.max(320, chartDays.length*46+28)} 142" style="width:100%;height:auto;display:block;">${dailyBars}</svg>
+        </div>
+        <div class="chart-box">
+          <h3>نسب إنجاز المواد</h3>
+          <svg viewBox="0 0 620 140" style="width:100%;height:auto;display:block;">${subjBars}</svg>
+        </div>
+        <div class="chart-box">
+          <h3>توزيع المهام الفرعية</h3>
+          <svg viewBox="0 0 620 140" style="width:100%;height:auto;display:block;">${stepBars}</svg>
+        </div>
+        <div class="chart-box">
+          <h3>مقارنة المواد مع المهام الفرعية الأربع</h3>
+          <svg viewBox="0 0 640 140" style="width:100%;height:auto;display:block;">${subjSubtaskBars}</svg>
+        </div>
+        <div class="stat-card"><h3>تفاصيل المواد والمهام الفرعية</h3><div class="subject-stats-list">${subjHtml}</div></div>`;
+    }
+
+    document.addEventListener('click', (e) => {
+      const el = e.target.closest('[data-action]');
+      if (!el) return;
+      const action = el.dataset.action;
+
+      if (action === 'mode') {
+        state.mode = el.dataset.m;
+        state.schedule = buildScheduleForMode(state.mode);
+        state.activeDayIdx = Math.min(state.activeDayIdx || 0, Math.max(0, state.schedule.length - 1));
+        playModeSwitchSound(); save(); render(); return;
+      }
+      if (action === 'view') { state.view = el.dataset.v; save(); render(); return; }
+      if (action === 'sound') { state.soundMuted = !state.soundMuted; save(); render(); return; }
+      if (action === 'settings') { document.getElementById('settingsDrawer').classList.toggle('open'); return; }
+      if (action === 'rebuild') {
+        state.startDate = document.getElementById('startDate').value || state.startDate;
+        state.examDate = document.getElementById('examDate').value || '2027-01-03';
+        state.normalStart = document.getElementById('normalStart').value || '11:00';
+        state.normalEnd = document.getElementById('normalEnd').value || '21:00';
+        state.schedule = buildScheduleForMode(state.mode);
+        const tIdx = state.schedule.findIndex(d => d.date === todayStr());
+        state.activeDayIdx = tIdx >= 0 ? tIdx : 0;
+        save(); render(); return;
+      }
+      if (action === 'reset') {
+        localStorage.removeItem(STORAGE_KEY);
+        state = {
+          startDate: '2026-12-19', examDate: '2027-01-03', normalStart: '11:00', normalEnd: '21:00',
+          mode: 'normal', view: 'tasks', timetableLayout: 'vertical', calendarMode: 'month',
+          soundMuted: false, activeDayIdx: 0, openSubtasks: {}, expandedMainCards: {}, openStatsSubjects: {}, doneSectionCollapsed: false,
+          lectures: DEFAULT_LECTURES.map(l => ({ ...l, steps: freshSteps() })), schedule: []
+        };
+        state.schedule = buildScheduleForMode('normal');
+        save(); render(); return;
+      }
+      if (action === 'step-day') {
+        const n = (state.activeDayIdx || 0) + Number(el.dataset.d || 0);
+        if (n >= 0 && n < state.schedule.length) { state.activeDayIdx = n; save(); render(); }
+        return;
+      }
+      if (action === 'open-day') { state.activeDayIdx = Number(el.dataset.i || 0); state.view = 'tasks'; save(); render(); return; }
+      if (action === 'tt-layout') { state.timetableLayout = el.dataset.l; save(); render(); return; }
+      if (action === 'cal-mode') { state.calendarMode = el.dataset.m; save(); render(); return; }
+      if (action === 'toggle-main') { const id = el.dataset.id; state.expandedMainCards[id] = !state.expandedMainCards[id]; save(); render(); return; }
+      if (action === 'toggle-sub') { const id = el.dataset.id; state.openSubtasks[id] = !state.openSubtasks[id]; save(); render(); return; }
+      if (action === 'toggle-done-sec') { state.doneSectionCollapsed = !state.doneSectionCollapsed; save(); render(); return; }
+      if (action === 'toggle-stat-subj') { const subj = el.dataset.subj; state.openStatsSubjects[subj] = !state.openStatsSubjects[subj]; save(); render(); return; }
+      if (action === 'toggle-subj-step') {
+        const subj = el.dataset.subj, key = el.dataset.key, idxStep = Number(el.dataset.idx || 0);
+        const list = state.lectures.filter(l => l.subject === subj);
+        if (!list.length) return;
+        const allChecked = list.every(l => !!l.steps[key]);
+        list.forEach(l => { l.steps[key] = !allChecked; });
+        if (!allChecked) playNotionSubtask(idxStep); else playNotionUndo();
+        save(); render(); return;
+      }
+      if (action === 'mark-all') {
+        const lec = state.lectures.find(l => l.id === el.dataset.id); if (!lec) return;
+        const wasDoneBefore = isDone(lec), target = !wasDoneBefore;
+        lec.steps = { video: target, summary: target, book: target, mcq: target };
+        if (target) playTickTickComplete(); else playNotionUndo();
+        if (wasDoneBefore && !target) rescheduleAfterUndo(lec.id);
+        save(); render(); return;
+      }
+      if (action === 'step') {
+        const lec = state.lectures.find(l => l.id === el.dataset.id); if (!lec) return;
+        const key = el.dataset.key, idx = Number(el.dataset.idx || 0);
+        const wasDone = isDone(lec), nextVal = !lec.steps[key];
+        lec.steps[key] = nextVal;
+        if (nextVal) { if (isDone(lec) && !wasDone) playTickTickComplete(); else playNotionSubtask(idx); }
+        else playNotionUndo();
+        if (wasDone && !isDone(lec)) rescheduleAfterUndo(lec.id);
+        save(); render();
+      }
+    });
+
+    if (!state.schedule || !state.schedule.length || state.needsRebuild) {
+      state.needsRebuild = false;
+      state.schedule = buildScheduleForMode(state.mode || 'normal');
+      const tIdx = state.schedule.findIndex(d => d.date === todayStr());
+      if (tIdx >= 0) state.activeDayIdx = tIdx;
+      save();
+    }
+    state.view = 'tasks';
+    { const t = state.schedule.findIndex(d => d.date === todayStr()); if (t >= 0) state.activeDayIdx = t; }
+    render();
+  </script>
+</body>
+</html>

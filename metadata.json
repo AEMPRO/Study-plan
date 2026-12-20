@@ -1,0 +1,6 @@
+{
+  "name": "منظم المذاكرة",
+  "description": "منظم مذاكرة موديول Reproductive مع ثلاث أوضاع سرعة وتقويم وجدول زمني وإحصائيات وإشعارات يومية بإجراءات سريعة قبل بداية المحاضرات.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,33 @@
+<resources>
+    <string name="app_name">منظم المذاكرة</string>
+    <string name="brand_title">Reproductive Planner • v2.15</string>
+
+    <string name="mode_normal">عادي</string>
+    <string name="mode_compressed">مضغوط</string>
+    <string name="mode_ultra">فائق</string>
+    <string name="mode_normal_sub">الوضع العادي — وتيرة مريحة ومتوازنة</string>
+    <string name="mode_compressed_sub">الوضع المضغوط — تركيز أعلى واستراحات أقصر</string>
+    <string name="mode_ultra_sub">الوضع الفائق — أقصى سرعة قبل الامتحان</string>
+
+    <string name="nav_tasks">مهام اليوم</string>
+    <string name="nav_timetable">Timetable</string>
+    <string name="nav_calendar">Calendar</string>
+    <string name="nav_stats">الإحصائيات</string>
+
+    <string name="notif_channel_lectures_name">تذكيرات المحاضرات والمراجعة</string>
+    <string name="notif_channel_lectures_desc">إشعارات قبل بداية محاضرات المذاكرة وجلسات المراجعة بإجراءات سريعة</string>
+    <string name="notif_channel_morning_name">الملخص الصباحي اليومي</string>
+    <string name="notif_channel_morning_desc">ملخص يومي بمهام المذاكرة وإجمالي الساعات في الصباح</string>
+
+    <string name="notif_action_watch">فتح الفيديو</string>
+    <string name="notif_action_snooze">تأجيل 10 د</string>
+    <string name="notif_action_done">تم</string>
+
+    <string name="cd_sound_on">كتم الصوت</string>
+    <string name="cd_sound_off">تشغيل الصوت</string>
+    <string name="cd_settings">فتح الإعدادات</string>
+    <string name="cd_expand_collapse">طي أو توسيع</string>
+    <string name="cd_mark_complete">إنجاز المحاضرة</string>
+    <string name="cd_prev_day">اليوم السابق</string>
+    <string name="cd_next_day">اليوم التالي</string>
+</resources>

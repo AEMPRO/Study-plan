@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Calendar body centered inside safe zone -->
+    <path
+        android:fillColor="#FFECFDF5"
+        android:pathData="M34,34 H74 A7,7 0 0 1 81,41 V73 A7,7 0 0 1 74,80 H34 A7,7 0 0 1 27,73 V41 A7,7 0 0 1 34,34 Z" />
+    <!-- Top accent header bar -->
+    <path
+        android:fillColor="#FF10B981"
+        android:pathData="M34,34 H74 A7,7 0 0 1 81,41 V47 H27 V41 A7,7 0 0 1 34,34 Z" />
+    <!-- Binding rings -->
+    <path
+        android:fillColor="#FF2DD4BF"
+        android:pathData="M41,28 A3,3 0 0 1 44,31 V38 A3,3 0 0 1 38,38 V31 A3,3 0 0 1 41,28 Z" />
+    <path
+        android:fillColor="#FF2DD4BF"
+        android:pathData="M67,28 A3,3 0 0 1 70,31 V38 A3,3 0 0 1 64,38 V31 A3,3 0 0 1 67,28 Z" />
+    <!-- Medical checkmark pulse inside calendar -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M40,62 L49,71 L68,53"
+        android:strokeColor="#FF059669"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="6.5" />
+    <!-- Small cross badge top-right accent -->
+    <path
+        android:fillColor="#FF042F2E"
+        android:pathData="M74,29 m-8,0 a8,8 0 1,0 16,0 a8,8 0 1,0 -16,0" />
+    <path
+        android:fillColor="#FF2DD4BF"
+        android:pathData="M72.4,24.5 H75.6 V33.5 H72.4 Z" />
+    <path
+        android:fillColor="#FF2DD4BF"
+        android:pathData="M69.5,27.4 H78.5 V30.6 H69.5 Z" />
+</vector>
