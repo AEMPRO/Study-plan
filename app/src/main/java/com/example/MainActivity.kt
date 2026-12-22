@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -58,7 +59,6 @@ import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Quiz
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.TaskAlt
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -66,6 +66,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
@@ -86,6 +87,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberDrawerState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerSnapDistance
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -93,7 +99,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -261,8 +269,12 @@ private fun PlannerRoot(vm: PlannerViewModel = viewModel()) {
     ) {
         val p = PlannerTheme.palette
         val activity = context as? ComponentActivity
-        LaunchedEffect(state.settings.isDarkMode, state.settings.themeStyle, state.settings.accentColor) {
+        LaunchedEffect(state.settings.isDarkMode, state.settings.themeStyle, state.settings.accentColor, state.settings.soundMuted, state.settings.soundPack) {
             SplashThemeCache.writeSettings(context, state.settings)
+            com.example.audio.SoundEffects.isMuted = state.settings.soundMuted
+            com.example.audio.SoundEffects.activePack = state.settings.soundPack
+        }
+        LaunchedEffect(state.settings.isDarkMode) {
             AppIconManager.applyNightMode(context, state.settings.isDarkMode)
         }
         LaunchedEffect(p.ground, state.settings.isDarkMode) {
@@ -281,35 +293,19 @@ private fun PlannerRoot(vm: PlannerViewModel = viewModel()) {
             val examMs = DateUtils.parseDate(state.settings.examDate).timeInMillis
             TimeUnit.MILLISECONDS.toDays(examMs - todayMs).toInt().coerceAtLeast(0)
         }
-        val navItems = listOf(
-            NavTabSpec(PlannerTab.TASKS, Icons.Rounded.TaskAlt, Icons.Outlined.TaskAlt, R.string.nav_tasks),
-            NavTabSpec(PlannerTab.TIMETABLE, Icons.Rounded.Schedule, Icons.Outlined.Schedule, R.string.nav_timetable),
-            NavTabSpec(PlannerTab.CALENDAR, Icons.Rounded.CalendarMonth, Icons.Outlined.CalendarMonth, R.string.nav_calendar),
-            NavTabSpec(PlannerTab.QUESTIONS, Icons.Rounded.Quiz, Icons.Outlined.Quiz, R.string.nav_questions),
-            NavTabSpec(PlannerTab.STATS, Icons.Rounded.Analytics, Icons.Outlined.Analytics, R.string.nav_stats)
-        )
+        val navItems = remember {
+            listOf(
+                NavTabSpec(PlannerTab.TASKS, Icons.Rounded.TaskAlt, Icons.Outlined.TaskAlt, R.string.nav_tasks),
+                NavTabSpec(PlannerTab.TIMETABLE, Icons.Rounded.Schedule, Icons.Outlined.Schedule, R.string.nav_timetable),
+                NavTabSpec(PlannerTab.CALENDAR, Icons.Rounded.CalendarMonth, Icons.Outlined.CalendarMonth, R.string.nav_calendar),
+                NavTabSpec(PlannerTab.QUESTIONS, Icons.Rounded.Quiz, Icons.Outlined.Quiz, R.string.nav_questions),
+                NavTabSpec(PlannerTab.STATS, Icons.Rounded.Analytics, Icons.Outlined.Analytics, R.string.nav_stats)
+            )
+        }
 
         Box(modifier = Modifier.fillMaxSize().background(p.ground)) {
-            AnimatedContent(
-                targetState = state.showRequirements,
-                transitionSpec = {
-                    if (targetState) {
-                        (fadeIn(tween(260)) + slideInHorizontally { -it / 5 }) togetherWith
-                            (fadeOut(tween(180)) + scaleOut(targetScale = 0.97f))
-                    } else {
-                        (fadeIn(tween(240)) + scaleIn(initialScale = 0.97f)) togetherWith
-                            (fadeOut(tween(200)) + slideOutHorizontally { -it / 5 })
-                    }
-                },
-                label = "reqScreenTransition"
-            ) { showReq ->
-                if (showReq) {
-                    RequirementsScreen(
-                        checkedIds = state.settings.reqChecks,
-                        onToggleReq = vm::toggleRequirement,
-                        onBack = { vm.setShowRequirements(false) }
-                    )
-                } else {
+            if (!state.showSplash) {
+                // Keep drawer + pager mounted so opening/closing Requirements is instant and preserves scroll/tab state.
                 // Wrap drawer in opposite direction (LTR) so it opens from the LEFT side in Arabic RTL,
                 // while keeping all sheet & screen content properly RTL.
                 val appLayoutDir = LocalLayoutDirection.current
@@ -374,7 +370,10 @@ private fun PlannerRoot(vm: PlannerViewModel = viewModel()) {
                                             )
                                         }
                                     }
-                                    IconButton(onClick = { scope.launch { drawerState.close() } }) {
+                                    IconButton(onClick = {
+                                        com.example.audio.SoundEffects.playTap()
+                                        scope.launch { drawerState.close() }
+                                    }) {
                                         Icon(Icons.Rounded.Close, contentDescription = "إغلاق القائمة", tint = p.onSurfaceMuted)
                                     }
                                 }
@@ -400,7 +399,7 @@ private fun PlannerRoot(vm: PlannerViewModel = viewModel()) {
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        Icon(Icons.Outlined.Tune, contentDescription = null, tint = p.primary, modifier = Modifier.size(21.dp))
+                                        Icon(Icons.Rounded.Settings, contentDescription = null, tint = p.primary, modifier = Modifier.size(21.dp))
                                         Column {
                                             Text(
                                                 text = "الإعدادات والثيم والإشعارات",
@@ -522,52 +521,92 @@ private fun PlannerRoot(vm: PlannerViewModel = viewModel()) {
 
                         Row(modifier = Modifier.fillMaxSize()) {
                             if (useNavRail) {
-                                NavigationRail(
-                                    containerColor = p.surface,
-                                    contentColor = p.onSurface,
-                                    modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
-                                ) {
-                                    IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                                        Icon(Icons.Rounded.Menu, contentDescription = "فتح القائمة الجانبية", tint = p.primary)
-                                    }
-                                    Spacer(modifier = Modifier.weight(1f))
-                                    navItems.forEach { spec ->
-                                        val selected = state.currentTab == spec.tab
-                                        NavigationRailItem(
-                                            selected = selected,
-                                            onClick = { vm.selectTab(spec.tab) },
-                                            icon = {
-                                                Icon(
-                                                    if (selected) spec.selectedIcon else spec.unselectedIcon,
-                                                    contentDescription = stringResource(spec.labelRes)
+                                Row(modifier = Modifier.fillMaxHeight()) {
+                                    NavigationRail(
+                                        containerColor = p.surface,
+                                        contentColor = p.onSurface,
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .windowInsetsPadding(WindowInsets.safeDrawing)
+                                            .padding(vertical = 8.dp),
+                                        header = {
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                                modifier = Modifier.padding(top = 6.dp, bottom = 12.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(44.dp)
+                                                        .clip(RoundedCornerShape(13.dp))
+                                                        .background(p.surfaceAlt)
+                                                        .clickable {
+                                                            com.example.audio.SoundEffects.playSheetOpen()
+                                                            scope.launch { drawerState.open() }
+                                                        },
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    AppBrandLogo(accentColor = p.primary, size = 32.dp)
+                                                }
+                                            }
+                                        }
+                                    ) {
+                                        Spacer(modifier = Modifier.weight(0.35f))
+                                        navItems.forEach { spec ->
+                                            val selected = state.currentTab == spec.tab
+                                            NavigationRailItem(
+                                                selected = selected,
+                                                onClick = { vm.selectTab(spec.tab) },
+                                                icon = {
+                                                    Icon(
+                                                        if (selected) spec.selectedIcon else spec.unselectedIcon,
+                                                        contentDescription = stringResource(spec.labelRes)
+                                                    )
+                                                },
+                                                label = { Text(stringResource(spec.labelRes), maxLines = 1, fontSize = 11.sp) },
+                                                colors = NavigationRailItemDefaults.colors(
+                                                    selectedIconColor = p.primary,
+                                                    selectedTextColor = p.primary,
+                                                    indicatorColor = p.primarySoft,
+                                                    unselectedIconColor = p.onSurfaceMuted,
+                                                    unselectedTextColor = p.onSurfaceMuted
                                                 )
-                                            },
-                                            label = { Text(stringResource(spec.labelRes), maxLines = 1) },
-                                            colors = NavigationRailItemDefaults.colors(
-                                                selectedIconColor = p.primary,
-                                                selectedTextColor = p.primary,
-                                                indicatorColor = p.primarySoft,
-                                                unselectedIconColor = p.onSurfaceMuted,
-                                                unselectedTextColor = p.onSurfaceMuted
                                             )
-                                        )
+                                        }
+                                        Spacer(modifier = Modifier.weight(1f))
+                                        IconButton(onClick = vm::toggleDarkMode) {
+                                            Icon(
+                                                imageVector = if (state.settings.isDarkMode) Icons.Outlined.WbSunny else Icons.Outlined.Bedtime,
+                                                contentDescription = stringResource(R.string.cd_theme_toggle),
+                                                tint = p.primary
+                                            )
+                                        }
+                                        IconButton(onClick = { vm.setShowSettings(true) }) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Settings,
+                                                contentDescription = "الإعدادات",
+                                                tint = p.onSurfaceMuted
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(6.dp))
                                     }
-                                    Spacer(modifier = Modifier.weight(1f))
+                                    VerticalDivider(color = p.border, thickness = 1.dp)
                                 }
                             }
 
                             Scaffold(
                                 modifier = Modifier.weight(1f).fillMaxSize(),
                                 containerColor = p.ground,
-                                contentWindowInsets = WindowInsets.safeDrawing,
+                                contentWindowInsets = WindowInsets(0),
                                 snackbarHost = { SnackbarHost(snackbarHostState) },
                                 topBar = {
-                                    // Slim top strip with exposed Dark/Light toggle (right/start) & Side Menu button (left/end matching drawer side)
+                                    // Slim top strip cleanly below the status/notification bar
                                     if (!useNavRail) {
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                                                .windowInsetsPadding(WindowInsets.statusBars)
+                                                .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 6.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
@@ -590,8 +629,8 @@ private fun PlannerRoot(vm: PlannerViewModel = viewModel()) {
                                                         AnimatedContent(
                                                             targetState = state.settings.isDarkMode,
                                                             transitionSpec = {
-                                                                (fadeIn(tween(220)) + scaleIn(initialScale = 0.6f)) togetherWith
-                                                                    (fadeOut(tween(150)) + scaleOut(targetScale = 0.6f))
+                                                                (fadeIn(tween(80)) + scaleIn(initialScale = 0.85f)) togetherWith
+                                                                    (fadeOut(tween(65)) + scaleOut(targetScale = 0.85f))
                                                             },
                                                             label = "topThemeIcon"
                                                         ) { dark ->
@@ -604,29 +643,23 @@ private fun PlannerRoot(vm: PlannerViewModel = viewModel()) {
                                                         }
                                                     }
                                                 }
-                                                AnimatedContent(
-                                                    targetState = navItems.first { it.tab == state.currentTab }.labelRes,
-                                                    transitionSpec = {
-                                                        (fadeIn(tween(220)) + slideInHorizontally { it / 6 }) togetherWith
-                                                            (fadeOut(tween(140)) + slideOutHorizontally { -it / 6 })
-                                                    },
-                                                    label = "topTabTitle"
-                                                ) { resId ->
-                                                    Text(
-                                                        text = stringResource(resId),
-                                                        style = MaterialTheme.typography.titleSmall.copy(
-                                                            color = p.onSurfaceMuted,
-                                                            fontWeight = FontWeight.Bold
-                                                        )
+                                                Text(
+                                                    text = stringResource(navItems.first { it.tab == state.currentTab }.labelRes),
+                                                    style = MaterialTheme.typography.titleSmall.copy(
+                                                        color = p.onSurfaceMuted,
+                                                        fontWeight = FontWeight.Bold
                                                     )
-                                                }
+                                                )
                                             }
                                             Surface(
                                                 modifier = Modifier
                                                     .minimumInteractiveComponentSize()
                                                     .size(38.dp)
                                                     .clip(RoundedCornerShape(10.dp))
-                                                    .clickable { scope.launch { drawerState.open() } }
+                                                    .clickable {
+                                                        com.example.audio.SoundEffects.playSheetOpen()
+                                                        scope.launch { drawerState.open() }
+                                                    }
                                                     .testTag("open_side_drawer_button"),
                                                 shape = RoundedCornerShape(10.dp),
                                                 color = p.surface,
@@ -664,17 +697,17 @@ private fun PlannerRoot(vm: PlannerViewModel = viewModel()) {
                                                         val selected = state.currentTab == spec.tab
                                                         val tabBg by animateColorAsState(
                                                             targetValue = if (selected) p.primarySoft else Color.Transparent,
-                                                            animationSpec = tween(220),
+                                                            animationSpec = tween(70),
                                                             label = "navBg"
                                                         )
                                                         val tabFg by animateColorAsState(
                                                             targetValue = if (selected) p.primary else p.onSurfaceMuted,
-                                                            animationSpec = tween(220),
+                                                            animationSpec = tween(70),
                                                             label = "navFg"
                                                         )
                                                         val iconScale by animateFloatAsState(
-                                                            targetValue = if (selected) 1.12f else 1f,
-                                                            animationSpec = StudioMotion.bouncySpring(),
+                                                            targetValue = if (selected) 1.08f else 1f,
+                                                            animationSpec = StudioMotion.snappySpring(),
                                                             label = "navScale"
                                                         )
                                                         Column(
@@ -716,30 +749,85 @@ private fun PlannerRoot(vm: PlannerViewModel = viewModel()) {
                                     }
                                 }
                             ) { innerPadding ->
+                                val tabs = remember { PlannerTab.entries }
+                                val pagerState = rememberPagerState(
+                                    initialPage = tabs.indexOf(state.currentTab).coerceAtLeast(0),
+                                    pageCount = { tabs.size }
+                                )
+                                val easySwipeFling = PagerDefaults.flingBehavior(
+                                    state = pagerState,
+                                    pagerSnapDistance = PagerSnapDistance.atMost(1),
+                                    snapPositionalThreshold = 0.14f,
+                                    snapAnimationSpec = tween(durationMillis = 135, easing = StudioMotion.EaseOut)
+                                )
+
+                                // Sync ViewModel -> Pager cleanly without ever fighting an active user swipe
+                                var isProgrammaticScroll by remember { mutableStateOf(false) }
+                                var lastSwipedPage by remember { mutableStateOf(pagerState.settledPage) }
+                                LaunchedEffect(state.currentTab) {
+                                    val target = tabs.indexOf(state.currentTab).coerceAtLeast(0)
+                                    if (target == lastSwipedPage && pagerState.settledPage == target) return@LaunchedEffect
+                                    if (pagerState.isScrollInProgress) return@LaunchedEffect
+                                    val diff = kotlin.math.abs(pagerState.currentPage - target)
+                                    if (diff > 0) {
+                                        isProgrammaticScroll = true
+                                        try {
+                                            if (diff > 1) {
+                                                pagerState.scrollToPage(target)
+                                            } else {
+                                                pagerState.animateScrollToPage(
+                                                    page = target,
+                                                    animationSpec = tween(durationMillis = 120, easing = StudioMotion.EaseOut)
+                                                )
+                                            }
+                                            lastSwipedPage = target
+                                        } finally {
+                                            isProgrammaticScroll = false
+                                        }
+                                    } else {
+                                        lastSwipedPage = target
+                                    }
+                                }
+
+                                // Sync Pager -> ViewModel once settled (never ping-pongs or snaps back mid-gesture)
+                                val currentTabState by rememberUpdatedState(state.currentTab)
+                                LaunchedEffect(pagerState) {
+                                    snapshotFlow { pagerState.settledPage }.collect { page ->
+                                        lastSwipedPage = page
+                                        if (!isProgrammaticScroll) {
+                                            val swipedTab = tabs.getOrNull(page)
+                                            if (swipedTab != null && swipedTab != currentTabState) {
+                                                vm.selectTab(swipedTab)
+                                            }
+                                        }
+                                    }
+                                }
+
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .padding(innerPadding),
+                                        .padding(innerPadding)
+                                        .then(
+                                            if (useNavRail) {
+                                                Modifier.windowInsetsPadding(WindowInsets.statusBars)
+                                            } else Modifier
+                                        ),
                                     contentAlignment = Alignment.TopCenter
                                 ) {
-                                    Box(
+                                    HorizontalPager(
+                                        state = pagerState,
+                                        flingBehavior = easySwipeFling,
+                                        beyondViewportPageCount = 1,
+                                        key = { tabs[it].key },
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .widthIn(max = 760.dp)
-                                    ) {
-                                        AnimatedContent(
-                                            targetState = state.currentTab,
-                                            transitionSpec = {
-                                                val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-                                                (fadeIn(tween(240, easing = StudioMotion.EaseOut)) +
-                                                    slideInHorizontally(tween(260, easing = StudioMotion.EaseOut)) { -dir * (it / 10) } +
-                                                    scaleIn(initialScale = 0.985f, animationSpec = tween(260))) togetherWith
-                                                    (fadeOut(tween(140)) +
-                                                        slideOutHorizontally(tween(200)) { dir * (it / 14) })
-                                            },
-                                            label = "mainTabSwitch"
-                                        ) { tab ->
-                                            when (tab) {
+                                            .widthIn(max = if (useNavRail) 1140.dp else 760.dp)
+                                            .then(
+                                                if (useNavRail) Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                else Modifier
+                                            )
+                                    ) { page ->
+                                        when (tabs[page]) {
                                             PlannerTab.TASKS -> TasksScreen(
                                                 schedule = state.schedule,
                                                 lectures = state.lectures,
@@ -807,8 +895,7 @@ private fun PlannerRoot(vm: PlannerViewModel = viewModel()) {
                                                 settings = state.settings,
                                                 onOpenWrongDrawer = vm::openWrongDrawer,
                                                 onShowInfo = vm::showInfo
-                                                )
-                                            }
+                                            )
                                         }
                                     }
                                 }
@@ -817,11 +904,10 @@ private fun PlannerRoot(vm: PlannerViewModel = viewModel()) {
                     }
                     }
                 }
-                }
 
                 val showOrb = (state.pomoStarted || state.floatOrbVisible) && !state.pomoCardVisible
                 FloatingFocusOrb(
-                    visible = showOrb,
+                    visible = showOrb && !state.showRequirements,
                     secondsLeft = state.pomoSecondsLeft,
                     totalSeconds = state.pomoTotalSeconds,
                     isRunning = state.pomoRunning,
@@ -829,6 +915,19 @@ private fun PlannerRoot(vm: PlannerViewModel = viewModel()) {
                     onDismiss = vm::dismissFloatOrb
                 )
             }
+
+            AnimatedVisibility(
+                visible = state.showRequirements,
+                enter = fadeIn(tween(90)),
+                exit = fadeOut(tween(70))
+            ) {
+                Box(modifier = Modifier.fillMaxSize().background(p.ground)) {
+                    RequirementsScreen(
+                        checkedIds = state.settings.reqChecks,
+                        onToggleReq = vm::toggleRequirement,
+                        onBack = { vm.setShowRequirements(false) }
+                    )
+                }
             }
 
             if (state.showSettings) {
@@ -839,6 +938,7 @@ private fun PlannerRoot(vm: PlannerViewModel = viewModel()) {
                     onDismiss = { vm.setShowSettings(false) },
                     onToggleDarkMode = vm::toggleDarkMode,
                     onToggleSoundMuted = vm::toggleSoundMuted,
+                    onSelectSoundPack = vm::setSoundPack,
                     onAddLecture = {
                         vm.setShowSettings(false)
                         vm.openAddLecture()
@@ -934,12 +1034,15 @@ private fun PlannerRoot(vm: PlannerViewModel = viewModel()) {
                 )
             }
 
+            } // end if (!state.showSplash)
+
             AnimatedVisibility(
                 visible = state.showSplash,
-                exit = fadeOut()
+                exit = fadeOut(tween(90))
             ) {
                 SplashScreen(
                     accentColor = p.primary,
+                    soundMuted = state.settings.soundMuted,
                     onFinished = vm::dismissSplash
                 )
             }

@@ -62,6 +62,21 @@ enum class AppThemeStyle(
     }
 }
 
+enum class SoundPack(
+    val key: String,
+    val labelAr: String,
+    val descAr: String
+) {
+    PLAYFUL("playful", "مرح / بابلز", "خفيف، ممتع ومشجع للمذاكرة"),
+    CLASSIC_ACOUSTIC("classic_acoustic", "أكوستيك هادئ (السابق)", "الأصوات الخشبية والزجاجية السابقة"),
+    PIANO_MINIMAL("piano_minimal", "بيانو ناعم", "نغمات بيانو دافئة وأنيقة"),
+    RETRO_ARCADE("retro_arcade", "أركيد / حماسي", "أصوات ألعاب سريعة وحماسية");
+
+    companion object {
+        fun fromKey(key: String?): SoundPack = entries.find { it.key == key } ?: PLAYFUL
+    }
+}
+
 enum class AccentColorOption(
     val key: String,
     val labelAr: String,
@@ -321,6 +336,7 @@ data class PlannerSettings(
     val normalStart: String = "11:00",
     val normalEnd: String = "21:00",
     val soundMuted: Boolean = false,
+    val soundPack: SoundPack = SoundPack.PLAYFUL,
     val notificationsEnabled: Boolean = true,
     val leadTimeMinutes: Int = 10,
     val alsoAlertAtStart: Boolean = false,

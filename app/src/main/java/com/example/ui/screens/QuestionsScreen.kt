@@ -1003,6 +1003,11 @@ fun QuestionsScreen(
                                                                 if (hasAnswer) {
                                                                     val isRight = idx == correctIdx
                                                                     quizAnswers[safeMcqIdx] = isRight
+                                                                    if (isRight) {
+                                                                        com.example.audio.SoundEffects.playQuizCorrect()
+                                                                    } else {
+                                                                        com.example.audio.SoundEffects.playQuizWrong()
+                                                                    }
                                                                     val activeLecId = lectureFilter
                                                                     if (!isRight) {
                                                                         val ansText = currentQ.options.getOrNull(correctIdx ?: -1).orEmpty()
@@ -1171,7 +1176,10 @@ fun QuestionsScreen(
                                     }
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(p.surfaceAlt)
-                                    .clickable { cardFlipped = !cardFlipped }
+                                    .clickable {
+                                        cardFlipped = !cardFlipped
+                                        com.example.audio.SoundEffects.playCardFlip()
+                                    }
                                     .testTag("flashcard_box")
                             ) {
                                 Canvas(modifier = Modifier.matchParentSize()) {
@@ -1296,7 +1304,10 @@ fun QuestionsScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Button(
-                                        onClick = { cardFlipped = !cardFlipped },
+                                        onClick = {
+                                            cardFlipped = !cardFlipped
+                                            com.example.audio.SoundEffects.playCardFlip()
+                                        },
                                         colors = ButtonDefaults.buttonColors(containerColor = p.primary, contentColor = p.onPrimary),
                                         shape = RoundedCornerShape(8.dp),
                                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
@@ -1389,7 +1400,10 @@ fun QuestionsScreen(
                                     style = MaterialTheme.typography.titleMedium.copy(color = p.onSurface, fontWeight = FontWeight.Bold)
                                 )
                             }
-                            IconButton(onClick = { wrongOpen = false }) {
+                            IconButton(onClick = {
+                                com.example.audio.SoundEffects.playTap()
+                                wrongOpen = false
+                            }) {
                                 Icon(Icons.Rounded.Close, contentDescription = "إغلاق القائمة", tint = p.onSurfaceMuted)
                             }
                         }

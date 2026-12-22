@@ -32,6 +32,7 @@ import kotlinx.coroutines.launch
 
 data class PlannerUiState(
     val initialized: Boolean = false,
+    val hasAutoJumpedToToday: Boolean = false,
     val showSplash: Boolean = true,
     val currentTab: PlannerTab = PlannerTab.TASKS,
     val showRequirements: Boolean = false,
@@ -40,6 +41,7 @@ data class PlannerUiState(
     val solveLectureId: String? = null,
     val lectures: List<Lecture> = emptyList(),
     val schedule: List<DaySchedule> = emptyList(),
+    val overdueLectures: List<Lecture> = emptyList(),
     val mistakes: List<MistakeItem> = emptyList(),
     val questions: List<QuestionItem> = emptyList(),
     val settings: PlannerSettings = PlannerSettings(),
@@ -59,10 +61,7 @@ data class PlannerUiState(
     val showResetConfirm: Boolean = false,
     val infoDialog: InfoDialogContent? = null,
     val toastMessage: String? = null
-) {
-    val overdueLectures: List<Lecture>
-        get() = ScheduleEngine.getOverdueLectures(schedule, lectures.associateBy { it.id })
-}
+)
 
 class PlannerViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -94,8 +93,14 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
             ) { lectures, schedule, mistakes, settings ->
                 QuadData(lectures, schedule, mistakes, settings)
             }.collect { (lectures, schedule, mistakes, settings) ->
+                val overdue = if (schedule.isEmpty()) {
+                    emptyList()
+                } else {
+                    ScheduleEngine.getOverdueLectures(schedule, lectures.associateBy { it.id })
+                }
                 _uiState.update { cur ->
-                    val dayIdx = if (!cur.initialized && schedule.isNotEmpty()) {
+                    val shouldJumpToday = !cur.hasAutoJumpedToToday && schedule.isNotEmpty()
+                    val dayIdx = if (shouldJumpToday) {
                         ScheduleEngine.findTodayOrNearestIndex(schedule)
                     } else {
                         cur.activeDayIndex.coerceIn(0, (schedule.size - 1).coerceAtLeast(0))
@@ -105,8 +110,10 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
                         ?: lectures.firstOrNull()?.id
                     cur.copy(
                         initialized = true,
+                        hasAutoJumpedToToday = cur.hasAutoJumpedToToday || shouldJumpToday,
                         lectures = lectures,
                         schedule = schedule,
+                        overdueLectures = overdue,
                         mistakes = mistakes,
                         settings = settings,
                         activeDayIndex = dayIdx,
@@ -129,6 +136,9 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun selectTab(tab: PlannerTab) {
+        if (_uiState.value.currentTab != tab || _uiState.value.showRequirements) {
+            SoundEffects.playTabSwitch()
+        }
         _uiState.update {
             it.copy(
                 currentTab = tab,
@@ -140,12 +150,14 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun openWrongDrawer() {
+        SoundEffects.playSheetOpen()
         _uiState.update {
             it.copy(currentTab = PlannerTab.QUESTIONS, openWrongDrawerOnQuestions = true, solveLectureId = null, showRequirements = false)
         }
     }
 
     fun openQuestionsForLecture(lectureId: String) {
+        SoundEffects.playTabSwitch()
         _uiState.update {
             it.copy(
                 currentTab = PlannerTab.QUESTIONS,
@@ -171,6 +183,7 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun openDay(index: Int) {
+        SoundEffects.playDaySwitch()
         _uiState.update {
             it.copy(
                 activeDayIndex = index.coerceIn(0, (it.schedule.size - 1).coerceAtLeast(0)),
@@ -181,23 +194,30 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun selectDayIndex(index: Int) {
+        val clamped = index.coerceIn(0, (_uiState.value.schedule.size - 1).coerceAtLeast(0))
+        if (clamped != _uiState.value.activeDayIndex) {
+            SoundEffects.playDaySwitch()
+        }
         _uiState.update {
-            it.copy(activeDayIndex = index.coerceIn(0, (it.schedule.size - 1).coerceAtLeast(0)))
+            it.copy(activeDayIndex = clamped)
         }
     }
 
     fun jumpToday() {
+        SoundEffects.playDaySwitch()
         _uiState.update {
             it.copy(activeDayIndex = ScheduleEngine.findTodayOrNearestIndex(it.schedule))
         }
     }
 
     fun toggleKpiVisible() {
+        SoundEffects.playTap()
         viewModelScope.launch { repo.toggleKpiVisible() }
     }
 
     fun toggleDarkMode() {
         val nextDark = !_uiState.value.settings.isDarkMode
+        SoundEffects.playThemeToggle(nextDark)
         com.example.ui.theme.SplashThemeCache.writeSettings(
             app,
             _uiState.value.settings.copy(isDarkMode = nextDark)
@@ -207,6 +227,7 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setThemeStyle(style: AppThemeStyle) {
+        SoundEffects.playColorSelect()
         viewModelScope.launch {
             repo.setThemeStyle(style)
             com.example.ui.theme.SplashThemeCache.writeSettings(app, _uiState.value.settings.copy(themeStyle = style))
@@ -214,6 +235,7 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setAccentColor(accent: AccentColorOption) {
+        SoundEffects.playColorSelect()
         viewModelScope.launch {
             repo.setAccentColor(accent)
             com.example.ui.theme.SplashThemeCache.writeSettings(app, _uiState.value.settings.copy(accentColor = accent))
@@ -223,11 +245,31 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setVideoSpeed(speed: Double) {
+        SoundEffects.playSpeedChange(speed)
         viewModelScope.launch { repo.setVideoSpeed(speed) }
     }
 
     fun toggleSoundMuted() {
+        val nextMuted = !_uiState.value.settings.soundMuted
+        SoundEffects.isMuted = nextMuted
+        if (!nextMuted) {
+            SoundEffects.playColorSelect(muted = false)
+        }
+        com.example.ui.theme.SplashThemeCache.writeSettings(
+            app,
+            _uiState.value.settings.copy(soundMuted = nextMuted)
+        )
         viewModelScope.launch { repo.toggleSoundMuted() }
+    }
+
+    fun setSoundPack(pack: com.example.data.SoundPack) {
+        SoundEffects.activePack = pack
+        SoundEffects.previewPack(pack)
+        com.example.ui.theme.SplashThemeCache.writeSettings(
+            app,
+            _uiState.value.settings.copy(soundPack = pack)
+        )
+        viewModelScope.launch { repo.setSoundPack(pack) }
     }
 
     fun switchMode(mode: StudyMode) {
@@ -239,29 +281,36 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun toggleStep(lectureId: String, step: StepKey) {
-        viewModelScope.launch {
-            val (nextVal, completedAll) = repo.toggleStep(lectureId, step)
-            val muted = _uiState.value.settings.soundMuted
+        val current = _uiState.value.lectures.find { it.id == lectureId }
+        val muted = _uiState.value.settings.soundMuted
+        if (current != null) {
+            val wasDone = current.isDone
+            val nextVal = !current.isStepDone(step)
+            val willCompleteAll = !wasDone && current.withStep(step, nextVal).isDone
             when {
-                completedAll -> {
-                    SoundEffects.playComplete(muted)
-                    showToast("أحسنت! تم إنجاز المحاضرة بالكامل 🎉")
-                }
+                willCompleteAll -> SoundEffects.playComplete(muted)
                 nextVal -> SoundEffects.playSubtask(step.index, muted)
                 else -> SoundEffects.playUndo(muted)
+            }
+        }
+        viewModelScope.launch {
+            val (_, completedAll) = repo.toggleStep(lectureId, step)
+            if (completedAll) {
+                showToast("أحسنت! تم إنجاز المحاضرة بالكامل 🎉")
             }
         }
     }
 
     fun toggleAllDone(lectureId: String, targetDone: Boolean) {
+        val muted = _uiState.value.settings.soundMuted
+        if (targetDone) SoundEffects.playComplete(muted) else SoundEffects.playUndo(muted)
         viewModelScope.launch {
             repo.setLectureAllDone(lectureId, targetDone)
-            val muted = _uiState.value.settings.soundMuted
-            if (targetDone) SoundEffects.playComplete(muted) else SoundEffects.playUndo(muted)
         }
     }
 
     fun updateLectureNote(lectureId: String, note: String) {
+        SoundEffects.playSave()
         viewModelScope.launch {
             repo.updateLectureNote(lectureId, note)
             showToast("تم حفظ الملاحظة")
@@ -269,10 +318,12 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setLectureConfidence(lectureId: String, stars: Int) {
+        SoundEffects.playStar(stars)
         viewModelScope.launch { repo.setLectureConfidence(lectureId, stars) }
     }
 
     fun addMistake(subject: Subject, lectureId: String?, source: String, reason: String, text: String) {
+        SoundEffects.playSave()
         viewModelScope.launch {
             repo.addMistake(subject, lectureId, source, reason, text)
             showToast("تمت الإضافة إلى دفتر الأخطاء")
@@ -280,15 +331,18 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun toggleMistakeResolved(id: String) {
+        SoundEffects.playTap()
         viewModelScope.launch { repo.toggleMistakeResolved(id) }
     }
 
     fun deleteMistake(id: String) {
+        SoundEffects.playDelete()
         viewModelScope.launch { repo.deleteMistake(id) }
     }
 
     // ===== Focus Studio Pomodoro Timer + Floating Orb =====
     fun selectFocusLecture(id: String) {
+        SoundEffects.playTap()
         _uiState.update { it.copy(activeFocusId = id) }
     }
 
@@ -302,6 +356,7 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun startPomo() {
+        SoundEffects.playPomoStart()
         timerJob?.cancel()
         _uiState.update {
             it.copy(
@@ -342,11 +397,13 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun pausePomo() {
+        SoundEffects.playPomoPause()
         timerJob?.cancel()
         _uiState.update { it.copy(pomoRunning = false) }
     }
 
     fun resetPomo() {
+        SoundEffects.playPomoReset()
         timerJob?.cancel()
         accumulatedSessionSecs = 0
         _uiState.update {
@@ -367,6 +424,7 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun toggleFloatOrb() {
+        SoundEffects.playTap()
         val next = !_uiState.value.floatOrbVisible
         _uiState.update {
             it.copy(floatOrbVisible = next, floatOrbDismissed = false)
@@ -383,30 +441,37 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
 
     // ===== Dialogs & Sheets =====
     fun setShowSettings(visible: Boolean) {
+        if (visible) SoundEffects.playSheetOpen() else SoundEffects.playTap()
         _uiState.update { it.copy(showSettings = visible) }
     }
 
     fun setShowRequirements(visible: Boolean) {
+        if (visible) SoundEffects.playSheetOpen() else SoundEffects.playTap()
         _uiState.update { it.copy(showRequirements = visible, showSettings = false) }
     }
 
     fun toggleRequirement(id: String) {
+        SoundEffects.playTap()
         viewModelScope.launch { repo.toggleRequirement(id) }
     }
 
     fun openAddLecture() {
+        SoundEffects.playSheetOpen()
         _uiState.update { it.copy(editingLecture = null, showAddLectureDialog = true) }
     }
 
     fun openEditLecture(lecture: Lecture) {
+        SoundEffects.playSheetOpen()
         _uiState.update { it.copy(editingLecture = lecture, showAddLectureDialog = true) }
     }
 
     fun closeLectureDialog() {
+        SoundEffects.playTap()
         _uiState.update { it.copy(editingLecture = null, showAddLectureDialog = false) }
     }
 
     fun openVideoPlayer(lectureId: String) {
+        SoundEffects.playSheetOpen()
         _uiState.update { it.copy(videoPlayerLectureId = lectureId) }
     }
 
@@ -434,6 +499,7 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun saveLecture(subject: Subject, title: String, hours: Double, minHours: Double, pagesRef: String, link: String) {
+        SoundEffects.playSave()
         val editingId = _uiState.value.editingLecture?.id
         viewModelScope.launch {
             repo.addOrUpdateLecture(editingId, subject, title, hours, minHours, pagesRef, link)
@@ -444,6 +510,7 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
 
     fun deleteEditingLecture() {
         val editingId = _uiState.value.editingLecture?.id ?: return
+        SoundEffects.playDelete()
         viewModelScope.launch {
             repo.deleteLecture(editingId)
             _uiState.update { it.copy(editingLecture = null, showAddLectureDialog = false) }
@@ -452,19 +519,27 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setShowRescheduleDialog(visible: Boolean) {
+        if (visible) SoundEffects.playSheetOpen()
         _uiState.update { it.copy(showRescheduleDialog = visible) }
     }
 
     fun confirmSmartReschedule() {
+        SoundEffects.playComplete()
         viewModelScope.launch {
-            repo.smartRescheduleFromToday()
-            _uiState.update { it.copy(showRescheduleDialog = false) }
+            val rebuilt = repo.smartRescheduleFromToday()
+            _uiState.update {
+                it.copy(
+                    showRescheduleDialog = false,
+                    activeDayIndex = ScheduleEngine.findTodayOrNearestIndex(rebuilt)
+                )
+            }
             showToast("تمت إعادة توزيع المتأخرات بدءاً من اليوم ✓")
         }
     }
 
     fun showInfo(key: String) {
         val info = DefaultCatalog.INFO_TEXTS[key] ?: return
+        SoundEffects.playSheetOpen()
         _uiState.update { it.copy(infoDialog = info) }
     }
 
@@ -473,22 +548,32 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setShowResetConfirm(visible: Boolean) {
+        if (visible) SoundEffects.playSheetOpen()
         _uiState.update { it.copy(showResetConfirm = visible) }
     }
 
     fun confirmResetAll() {
+        SoundEffects.playUndo()
         viewModelScope.launch {
             repo.resetAll()
             val refreshed = repo.settingsFlow.firstOrNull() ?: _uiState.value.settings
             com.example.ui.theme.AppIconManager.applySystemTheme(app, refreshed)
-            _uiState.update { it.copy(showResetConfirm = false, showSettings = false) }
+            _uiState.update {
+                it.copy(
+                    showResetConfirm = false,
+                    showSettings = false,
+                    hasAutoJumpedToToday = false
+                )
+            }
             showToast("تمت إعادة الضبط مع حفظ نسخة احتياطية")
         }
     }
 
     fun updateDatesAndHours(startDate: String, examDate: String, normalStart: String, normalEnd: String) {
+        SoundEffects.playSave()
         viewModelScope.launch {
             repo.updateDatesAndHours(startDate, examDate, normalStart, normalEnd)
+            _uiState.update { it.copy(hasAutoJumpedToToday = false) }
             showToast("تم تحديث التواريخ وإعادة بناء الجدول")
         }
     }
@@ -501,6 +586,7 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
         morningSummaryHour: Int,
         morningSummaryMinute: Int
     ) {
+        SoundEffects.playSave()
         viewModelScope.launch {
             repo.updateNotificationSettings(
                 notificationsEnabled = notificationsEnabled,

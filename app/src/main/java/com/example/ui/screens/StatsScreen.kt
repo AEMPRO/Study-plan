@@ -193,34 +193,46 @@ fun StatsScreen(
 
     val remHoursTotal = max(0.0, totalHours - doneHours)
     val today = remember { DateUtils.todayStr() }
-    val remStudyDays = max(1, studyDays.count { it.date >= today })
+    val remStudyDays = remember(studyDays, today) { max(1, studyDays.count { it.date >= today }) }
     val reqPace = "%.1f".format(remHoursTotal / remStudyDays)
     val lowestSubj = remember(subjPctPoints) { subjPctPoints.minByOrNull { it.value } }
     val totalMistakes = mistakes.size
-    val activeMistakes = mistakes.count { !it.resolved }
-    val resolvedMistakes = mistakes.count { it.resolved }
+    val activeMistakes = remember(mistakes) { mistakes.count { !it.resolved } }
+    val resolvedMistakes = remember(mistakes) { mistakes.count { it.resolved } }
     val resolvedRatio = if (totalMistakes == 0) 100 else ((resolvedMistakes / totalMistakes.toDouble()) * 100).roundToInt()
 
-    val mcqMistakes = mistakes.count { it.source.isBlank() || it.source.equals("MCQ", ignoreCase = true) }
-    val fcMistakes = mistakes.count { it.source.equals("Flashcard", ignoreCase = true) }
-    val reasons = listOf("لخبطة بين اختيارين", "نسيان", "تسرع", "عدم فهم")
-    val reasonColors = listOf(Color(0xFFF59E0B), Color(0xFFEF4444), Color(0xFF8B5CF6), Color(0xFFEC4899))
-    val topReason = reasons.maxByOrNull { r -> mistakes.count { it.reason == r } }
-        ?.takeIf { mistakes.isNotEmpty() } ?: "لا يوجد"
+    val mcqMistakes = remember(mistakes) {
+        mistakes.count { it.source.isBlank() || it.source.equals("MCQ", ignoreCase = true) }
+    }
+    val fcMistakes = remember(mistakes) {
+        mistakes.count { it.source.equals("Flashcard", ignoreCase = true) }
+    }
+    val reasons = remember { listOf("لخبطة بين اختيارين", "نسيان", "تسرع", "عدم فهم") }
+    val reasonColors = remember { listOf(Color(0xFFF59E0B), Color(0xFFEF4444), Color(0xFF8B5CF6), Color(0xFFEC4899)) }
+    val topReason = remember(mistakes, reasons) {
+        reasons.maxByOrNull { r -> mistakes.count { it.reason == r } }
+            ?.takeIf { mistakes.isNotEmpty() } ?: "لا يوجد"
+    }
 
     val mistakeSubjPts = remember(mistakes, p) {
         coreSubjects.map { sj -> SvgPoint(sj.label.take(4), mistakes.count { it.subject == sj }.toFloat(), p.subjectColor(sj)) }
     }
-    val mistakeStatusPts = listOf(
-        SvgPoint("نشطة", activeMistakes.toFloat(), Color(0xFFEF4444)),
-        SvgPoint("محلولة", resolvedMistakes.toFloat(), Color(0xFF10B981))
-    )
-    val mistakeSourcePts = listOf(
-        SvgPoint("MCQ", mcqMistakes.toFloat(), Color(0xFF0EA5E9)),
-        SvgPoint("Flashcard", fcMistakes.toFloat(), Color(0xFF8B5CF6))
-    )
-    val mistakeReasonPts = reasons.mapIndexed { idx, r ->
-        SvgPoint(r.split(" ").first(), mistakes.count { it.reason == r }.toFloat(), reasonColors[idx])
+    val mistakeStatusPts = remember(activeMistakes, resolvedMistakes) {
+        listOf(
+            SvgPoint("نشطة", activeMistakes.toFloat(), Color(0xFFEF4444)),
+            SvgPoint("محلولة", resolvedMistakes.toFloat(), Color(0xFF10B981))
+        )
+    }
+    val mistakeSourcePts = remember(mcqMistakes, fcMistakes) {
+        listOf(
+            SvgPoint("MCQ", mcqMistakes.toFloat(), Color(0xFF0EA5E9)),
+            SvgPoint("Flashcard", fcMistakes.toFloat(), Color(0xFF8B5CF6))
+        )
+    }
+    val mistakeReasonPts = remember(mistakes, reasons, reasonColors) {
+        reasons.mapIndexed { idx, r ->
+            SvgPoint(r.split(" ").first(), mistakes.count { it.reason == r }.toFloat(), reasonColors[idx])
+        }
     }
 
     LazyColumn(
@@ -981,10 +993,10 @@ private fun WebSvgChart(
                                     val barAnim = remember(points, idx, isCurveNow) { Animatable(0f) }
                                     LaunchedEffect(points, idx, isCurveNow) {
                                         barAnim.snapTo(0f)
-                                        delay((idx * 80L).coerceAtMost(420L))
+                                        delay((idx * 18L).coerceAtMost(90L))
                                         barAnim.animateTo(
                                             targetValue = 1f,
-                                            animationSpec = tween(durationMillis = 720, easing = StudioMotion.EaseOut)
+                                            animationSpec = tween(durationMillis = 220, easing = StudioMotion.EaseOut)
                                         )
                                     }
                                     val prog = barAnim.value

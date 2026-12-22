@@ -11,7 +11,6 @@ import com.example.data.Lecture
 import com.example.data.PlannerSettings
 import com.example.data.SlotType
 import java.util.Calendar
-import kotlin.math.abs
 
 class NotificationScheduler(private val context: Context) {
 
@@ -20,6 +19,8 @@ class NotificationScheduler(private val context: Context) {
 
     private val registryPrefs
         get() = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    private val alarmLock = Any()
 
     fun canScheduleExact(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -33,9 +34,9 @@ class NotificationScheduler(private val context: Context) {
         schedule: List<DaySchedule>,
         lectures: List<Lecture>,
         settings: PlannerSettings
-    ) {
+    ) = synchronized(alarmLock) {
         cancelAllRegistered()
-        if (!settings.notificationsEnabled && !settings.morningSummaryEnabled) return
+        if (!settings.notificationsEnabled && !settings.morningSummaryEnabled) return@synchronized
 
         val now = System.currentTimeMillis()
         val registeredIds = mutableSetOf<String>()
@@ -145,7 +146,7 @@ class NotificationScheduler(private val context: Context) {
         snoozeMinutes: Int = 10
     ) {
         val triggerMillis = System.currentTimeMillis() + snoozeMinutes * 60_000L
-        val requestCode = notifId + 50_000
+        val requestCode = 500_000 + ((notifId and 0x7FFFFFFF) % 200_000)
         val intent = Intent(context, LectureAlarmReceiver::class.java).apply {
             putExtra(NotificationHelper.EXTRA_NOTIF_ID, notifId)
             putExtra(NotificationHelper.EXTRA_LECTURE_ID, lectureId)
@@ -224,7 +225,7 @@ class NotificationScheduler(private val context: Context) {
     }
 
     private fun stableRequestCode(seed: String): Int {
-        val raw = abs(seed.hashCode()) % 400_000
+        val raw = (seed.hashCode() and 0x7FFFFFFF) % 400_000
         return raw + 1_000
     }
 

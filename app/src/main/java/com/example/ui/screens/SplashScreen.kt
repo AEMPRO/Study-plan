@@ -6,7 +6,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -27,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -47,34 +47,35 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.audio.SoundEffects
 import com.example.ui.theme.PlannerTheme
 import com.example.ui.theme.ReadexProFontFamily
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Glitch-free 60fps animated splash screen (Screen 2):
+ * Ultra-smooth 60fps animated splash screen (Screen 2):
+ * - Caches Path, PathMeasure, Brushes, and Strokes in drawWithCache (zero per-frame allocations)
+ * - Fast, snappy logo formation (~1.15s total) with synced procedural sound effects
  * - Fully reactive to the active PlannerTheme (isDark, themeStyle.ground, accent primary/secondary)
- * - Zero per-frame layout re-measures (fixed sizes/letterSpacing, GPU graphicsLayer transforms only)
- * - Guarded PathMeasure segments (never draws a (0,0) round-cap dot when length <= 1f)
  */
 @Composable
 fun SplashScreen(
     accentColor: Color = PlannerTheme.palette.primary,
+    soundMuted: Boolean = false,
     onFinished: () -> Unit
 ) {
     val p = PlannerTheme.palette
     val primaryTint = p.primary
     val waveDrawProgress = remember { Animatable(0f) }
-    val waveGlowAlpha = remember { Animatable(0f) }
     val dotScale = remember { Animatable(0f) }
-    val logoShiftY = remember { Animatable(18f) }
+    val logoShiftY = remember { Animatable(12f) }
     val auraAlpha = remember { Animatable(0f) }
 
     val beamScaleX = remember { Animatable(0f) }
     val amebroDrawProgress = remember { Animatable(0f) }
     val companyAlpha = remember { Animatable(0f) }
-    val companyShiftY = remember { Animatable(18f) }
+    val companyShiftY = remember { Animatable(12f) }
     val density = LocalDensity.current
 
     val secondaryTint = remember(primaryTint, accentColor, p.isDark) {
@@ -96,53 +97,61 @@ fun SplashScreen(
     }
 
     LaunchedEffect(Unit) {
-        val ease = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+        val gracefulEase = CubicBezierEasing(0.19f, 0.88f, 0.28f, 1f)
 
-        // Stage 1: Smooth fluid wave stroke draw
+        // Stage 1: Balanced graceful wave trace + active sound pack startup chime
+        SoundEffects.playSplashStartup(soundMuted)
         launch {
-            auraAlpha.animateTo(1f, tween(700, easing = FastOutSlowInEasing))
+            auraAlpha.animateTo(1f, tween(480, easing = FastOutSlowInEasing))
         }
         launch {
-            waveDrawProgress.animateTo(1f, tween(1000, easing = ease))
+            waveDrawProgress.animateTo(1f, tween(640, easing = gracefulEase))
         }
         launch {
-            delay(200)
-            waveGlowAlpha.animateTo(1f, tween(650, easing = FastOutSlowInEasing))
-        }
-        launch {
-            delay(820)
+            delay(440)
+            SoundEffects.playSplashDotSoft(soundMuted)
             dotScale.animateTo(
                 1f,
                 spring(
                     dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMediumLow
+                    stiffness = Spring.StiffnessMedium
                 )
             )
         }
 
-        // Stage 2: Smooth GPU lift + divider beam + live amebro emblem & wordmark underneath
-        delay(1050)
+        // Stage 2: Smooth lift + divider beam + amebro emblem & wordmark
+        delay(580)
         launch {
-            logoShiftY.animateTo(-10f, tween(600, easing = ease))
+            logoShiftY.animateTo(-8f, tween(380, easing = gracefulEase))
         }
         launch {
-            beamScaleX.animateTo(1f, tween(520, easing = ease))
+            beamScaleX.animateTo(1f, tween(360, easing = gracefulEase))
         }
         launch {
-            amebroDrawProgress.animateTo(1f, tween(740, easing = ease))
+            amebroDrawProgress.animateTo(1f, tween(440, easing = gracefulEase))
         }
         launch {
-            companyAlpha.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
+            companyAlpha.animateTo(1f, tween(340, easing = FastOutSlowInEasing))
         }
         launch {
-            companyShiftY.animateTo(0f, tween(600, easing = ease))
+            companyShiftY.animateTo(0f, tween(380, easing = gracefulEase))
         }
 
-        delay(1750)
+        delay(820)
         onFinished()
     }
 
     val logoDesc = stringResource(R.string.cd_brand_logo)
+    val haloColor = remember(primaryTint, p.isDark) {
+        primaryTint.copy(alpha = if (p.isDark) 0.22f else 0.14f)
+    }
+    val sparkHaloColor = remember(secondaryTint) { secondaryTint.copy(alpha = 0.45f) }
+    val sparkCoreColor = remember(p.isDark, p.ground) {
+        if (p.isDark) Color.White.copy(alpha = 0.92f) else p.ground.copy(alpha = 0.95f)
+    }
+    val beamBrush = remember(primaryTint) {
+        Brush.horizontalGradient(listOf(Color.Transparent, primaryTint, Color.Transparent))
+    }
 
     Box(
         modifier = Modifier
@@ -156,21 +165,25 @@ fun SplashScreen(
             ),
         contentAlignment = Alignment.Center
     ) {
-        // Pure GPU radial ambient aura adapting to dark/light & selected theme accent
+        // Cached ambient radial glow drawn directly on GPU canvas
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = auraAlpha.value }
-                .background(
-                    Brush.radialGradient(
+                .drawWithCache {
+                    val auraBrush = Brush.radialGradient(
                         colors = listOf(
                             primaryTint.copy(alpha = if (p.isDark) 0.22f else 0.14f),
                             p.secondary.copy(alpha = if (p.isDark) 0.05f else 0.04f),
                             Color.Transparent
                         ),
-                        radius = 520f
+                        center = Offset(size.width * 0.5f, size.height * 0.46f),
+                        radius = size.minDimension * 0.62f
                     )
-                )
+                    onDrawBehind {
+                        drawRect(brush = auraBrush)
+                    }
+                }
         )
 
         Column(
@@ -182,113 +195,81 @@ fun SplashScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            val wavePath = remember { Path() }
-            val waveSeg = remember { Path() }
-            val wavePm = remember { PathMeasure() }
-
-            Canvas(
+            Box(
                 modifier = Modifier
                     .size(134.dp)
                     .semantics { contentDescription = logoDesc }
-            ) {
-                val w = size.width
-                val h = size.height
+                    .drawWithCache {
+                        val w = size.width
+                        val h = size.height
 
-                wavePath.reset()
-                wavePath.moveTo(w * 0.14f, h * 0.62f)
-                wavePath.cubicTo(w * 0.21f, h * 0.24f, w * 0.34f, h * 0.22f, w * 0.36f, h * 0.56f)
-                wavePath.cubicTo(w * 0.38f, h * 0.76f, w * 0.45f, h * 0.74f, w * 0.52f, h * 0.44f)
-                wavePath.cubicTo(w * 0.58f, h * 0.20f, w * 0.67f, h * 0.22f, w * 0.69f, h * 0.56f)
-                wavePath.cubicTo(w * 0.71f, h * 0.76f, w * 0.81f, h * 0.70f, w * 0.88f, h * 0.36f)
-
-                wavePm.setPath(wavePath, forceClosed = false)
-                val totalLen = wavePm.length
-                val stopLen = totalLen * waveDrawProgress.value.coerceIn(0f, 1f)
-
-                if (stopLen > 1f) {
-                    waveSeg.reset()
-                    wavePm.getSegment(0f, stopLen, waveSeg, startWithMoveTo = true)
-
-                    // Atmospheric soft halo
-                    drawPath(
-                        path = waveSeg,
-                        color = primaryTint.copy(
-                            alpha = (if (p.isDark) 0.24f else 0.16f) * waveGlowAlpha.value.coerceAtLeast(0.4f)
-                        ),
-                        style = Stroke(
-                            width = w * 0.20f,
-                            cap = StrokeCap.Round,
-                            join = StrokeJoin.Round
-                        )
-                    )
-
-                    // Crisp main gradient stroke
-                    drawPath(
-                        path = waveSeg,
-                        brush = Brush.linearGradient(
+                        val wavePath = Path().apply {
+                            moveTo(w * 0.14f, h * 0.62f)
+                            cubicTo(w * 0.21f, h * 0.24f, w * 0.34f, h * 0.22f, w * 0.36f, h * 0.56f)
+                            cubicTo(w * 0.38f, h * 0.76f, w * 0.45f, h * 0.74f, w * 0.52f, h * 0.44f)
+                            cubicTo(w * 0.58f, h * 0.20f, w * 0.67f, h * 0.22f, w * 0.69f, h * 0.56f)
+                            cubicTo(w * 0.71f, h * 0.76f, w * 0.81f, h * 0.70f, w * 0.88f, h * 0.36f)
+                        }
+                        val wavePm = PathMeasure().apply { setPath(wavePath, forceClosed = false) }
+                        val totalLen = wavePm.length
+                        val waveSeg = Path()
+                        val mainBrush = Brush.linearGradient(
                             colors = listOf(primaryTint, secondaryTint, primaryTint),
                             start = Offset(0f, h * 0.8f),
                             end = Offset(w, h * 0.15f)
-                        ),
-                        style = Stroke(
-                            width = w * 0.132f,
-                            cap = StrokeCap.Round,
-                            join = StrokeJoin.Round
                         )
-                    )
+                        val haloStroke = Stroke(width = w * 0.20f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                        val mainStroke = Stroke(width = w * 0.132f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                        val dotCenter = Offset(w * 0.855f, h * 0.22f)
+                        val dotBaseRadius = w * 0.048f
 
-                    // Leading spark during trace
-                    val prog = waveDrawProgress.value
-                    if (prog in 0.03f..0.97f) {
-                        val tip = wavePm.getPosition(stopLen)
-                        if (tip != Offset.Unspecified) {
-                            drawCircle(
-                                color = secondaryTint.copy(alpha = 0.45f),
-                                radius = w * 0.095f,
-                                center = tip
-                            )
-                            drawCircle(
-                                color = if (p.isDark) Color.White.copy(alpha = 0.92f) else p.ground.copy(alpha = 0.95f),
-                                radius = w * 0.048f,
-                                center = tip
-                            )
+                        onDrawBehind {
+                            val prog = waveDrawProgress.value.coerceIn(0f, 1f)
+                            val stopLen = totalLen * prog
+
+                            if (stopLen > 1f) {
+                                waveSeg.reset()
+                                wavePm.getSegment(0f, stopLen, waveSeg, startWithMoveTo = true)
+
+                                drawPath(path = waveSeg, color = haloColor, style = haloStroke)
+                                drawPath(path = waveSeg, brush = mainBrush, style = mainStroke)
+
+                                if (prog in 0.04f..0.96f) {
+                                    val tip = wavePm.getPosition(stopLen)
+                                    if (tip != Offset.Unspecified) {
+                                        drawCircle(color = sparkHaloColor, radius = w * 0.09f, center = tip)
+                                        drawCircle(color = sparkCoreColor, radius = dotBaseRadius, center = tip)
+                                    }
+                                }
+                            }
+
+                            val ds = dotScale.value
+                            if (ds > 0.01f) {
+                                drawCircle(
+                                    color = secondaryTint,
+                                    radius = dotBaseRadius * ds,
+                                    center = dotCenter
+                                )
+                            }
                         }
                     }
-                }
-
-                // Focus pulse dot pops above final arc
-                if (dotScale.value > 0.01f) {
-                    drawCircle(
-                        color = secondaryTint,
-                        radius = (w * 0.048f) * dotScale.value,
-                        center = Offset(w * 0.855f, h * 0.22f)
-                    )
-                }
-            }
+            )
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // Fixed-size divider beam animated smoothly with GPU scaleX (zero relayout)
             Box(
                 modifier = Modifier
                     .width(64.dp)
                     .height(1.5.dp)
                     .graphicsLayer {
-                        scaleX = beamScaleX.value.coerceIn(0f, 1f)
-                        alpha = beamScaleX.value.coerceIn(0f, 1f) * 0.75f
+                        val s = beamScaleX.value.coerceIn(0f, 1f)
+                        scaleX = s
+                        alpha = s * 0.78f
                     }
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(Color.Transparent, primaryTint, Color.Transparent)
-                        )
-                    )
+                    .background(beamBrush)
             )
 
             Spacer(modifier = Modifier.height(16.dp))
-
-            val loopPath = remember { Path() }
-            val loopSeg = remember { Path() }
-            val loopPm = remember { PathMeasure() }
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -312,37 +293,42 @@ fun SplashScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
-                        Canvas(modifier = Modifier.size(width = 34.dp, height = 21.dp)) {
-                            val w = size.width
-                            val h = size.height
-
-                            loopPath.reset()
-                            loopPath.moveTo(w * 0.50f, h * 0.50f)
-                            loopPath.cubicTo(w * 0.36f, h * 0.12f, w * 0.10f, h * 0.18f, w * 0.10f, h * 0.52f)
-                            loopPath.cubicTo(w * 0.10f, h * 0.84f, w * 0.36f, h * 0.88f, w * 0.50f, h * 0.50f)
-                            loopPath.cubicTo(w * 0.64f, h * 0.12f, w * 0.90f, h * 0.18f, w * 0.90f, h * 0.52f)
-                            loopPath.cubicTo(w * 0.90f, h * 0.84f, w * 0.64f, h * 0.88f, w * 0.50f, h * 0.50f)
-
-                            loopPm.setPath(loopPath, forceClosed = false)
-                            val stopLen = loopPm.length * amebroDrawProgress.value.coerceIn(0f, 1f)
-                            if (stopLen > 1f) {
-                                loopSeg.reset()
-                                loopPm.getSegment(0f, stopLen, loopSeg, startWithMoveTo = true)
-                                drawPath(
-                                    path = loopSeg,
-                                    brush = Brush.linearGradient(
+                        Box(
+                            modifier = Modifier
+                                .size(width = 34.dp, height = 21.dp)
+                                .drawWithCache {
+                                    val w = size.width
+                                    val h = size.height
+                                    val loopPath = Path().apply {
+                                        moveTo(w * 0.50f, h * 0.50f)
+                                        cubicTo(w * 0.36f, h * 0.12f, w * 0.10f, h * 0.18f, w * 0.10f, h * 0.52f)
+                                        cubicTo(w * 0.10f, h * 0.84f, w * 0.36f, h * 0.88f, w * 0.50f, h * 0.50f)
+                                        cubicTo(w * 0.64f, h * 0.12f, w * 0.90f, h * 0.18f, w * 0.90f, h * 0.52f)
+                                        cubicTo(w * 0.90f, h * 0.84f, w * 0.64f, h * 0.88f, w * 0.50f, h * 0.50f)
+                                    }
+                                    val loopPm = PathMeasure().apply { setPath(loopPath, forceClosed = false) }
+                                    val loopLen = loopPm.length
+                                    val loopSeg = Path()
+                                    val loopBrush = Brush.linearGradient(
                                         colors = listOf(primaryTint, secondaryTint, primaryTint),
                                         start = Offset(0f, 0f),
                                         end = Offset(w, h)
-                                    ),
-                                    style = Stroke(
+                                    )
+                                    val loopStroke = Stroke(
                                         width = h * 0.20f,
                                         cap = StrokeCap.Round,
                                         join = StrokeJoin.Round
                                     )
-                                )
-                            }
-                        }
+                                    onDrawBehind {
+                                        val stopLen = loopLen * amebroDrawProgress.value.coerceIn(0f, 1f)
+                                        if (stopLen > 1f) {
+                                            loopSeg.reset()
+                                            loopPm.getSegment(0f, stopLen, loopSeg, startWithMoveTo = true)
+                                            drawPath(path = loopSeg, brush = loopBrush, style = loopStroke)
+                                        }
+                                    }
+                                }
+                        )
 
                         Text(
                             text = "amebro",

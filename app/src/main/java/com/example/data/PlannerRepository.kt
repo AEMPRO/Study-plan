@@ -2,9 +2,14 @@ package com.example.data
 
 import android.content.Context
 import com.example.notifications.NotificationScheduler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -16,6 +21,22 @@ class PlannerRepository(
     private val prefs: PreferencesStore,
     private val scheduler: NotificationScheduler
 ) {
+    private val alarmScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile
+    private var pendingAlarmJob: Job? = null
+
+    private fun scheduleAlarmsAsync(
+        days: List<DaySchedule>,
+        lectures: List<Lecture>,
+        settings: PlannerSettings,
+        delayMs: Long = 120L
+    ) {
+        pendingAlarmJob?.cancel()
+        pendingAlarmJob = alarmScope.launch {
+            if (delayMs > 0L) delay(delayMs)
+            runCatching { scheduler.rescheduleAll(days, lectures, settings) }
+        }
+    }
     val lecturesFlow: Flow<List<Lecture>> = dao.observeLectures().map { list -> list.map { it.toDomain() } }
 
     val scheduleFlow: Flow<List<DaySchedule>> = dao.observeScheduleSlots().map { list ->
@@ -77,7 +98,7 @@ class PlannerRepository(
                 slots = flatSlots,
                 mistakes = DefaultCatalog.SEED_MISTAKES.map { it.toEntity() }
             )
-            scheduler.rescheduleAll(builtDays, fresh, settings)
+            scheduleAlarmsAsync(builtDays, fresh, settings, delayMs = 400L)
             return
         }
 
@@ -85,11 +106,11 @@ class PlannerRepository(
             val domainLectures = currentLectures.map { it.toDomain() }
             val rebuilt = ScheduleEngine.buildSchedule(domainLectures, settings)
             dao.replaceSchedule(rebuilt.flatMap { it.allSlots }.map { it.toEntity() })
-            scheduler.rescheduleAll(rebuilt, domainLectures, settings)
+            scheduleAlarmsAsync(rebuilt, domainLectures, settings, delayMs = 400L)
         } else {
             val domainLectures = currentLectures.map { it.toDomain() }
             val days = currentSchedule.map { it.toDomain() }.groupToDays()
-            scheduler.rescheduleAll(days, domainLectures, settings)
+            scheduleAlarmsAsync(days, domainLectures, settings, delayMs = 600L)
         }
     }
 
@@ -111,7 +132,7 @@ class PlannerRepository(
             dao.replaceSchedule(days.flatMap { it.allSlots }.map { it.toEntity() })
         }
 
-        scheduler.rescheduleAll(days, lectures, settings)
+        scheduleAlarmsAsync(days, lectures, settings)
         return Pair(nextVal, isNowDone && !wasDone)
     }
 
@@ -127,7 +148,7 @@ class PlannerRepository(
         val settings = prefs.getSettings()
         val lectures = getLectures()
         val days = getSchedule()
-        scheduler.rescheduleAll(days, lectures, settings)
+        scheduleAlarmsAsync(days, lectures, settings)
         return Pair(true, isNowDone && !wasDone)
     }
 
@@ -150,7 +171,7 @@ class PlannerRepository(
             days = ScheduleEngine.buildSchedule(lectures, settings, days)
             dao.replaceSchedule(days.flatMap { it.allSlots }.map { it.toEntity() })
         }
-        scheduler.rescheduleAll(days, lectures, settings)
+        scheduleAlarmsAsync(days, lectures, settings)
         return true
     }
 
@@ -331,6 +352,10 @@ class PlannerRepository(
         prefs.update { it.copy(soundMuted = !it.soundMuted) }
     }
 
+    suspend fun setSoundPack(pack: SoundPack) {
+        prefs.update { it.copy(soundPack = pack) }
+    }
+
     suspend fun updateNotificationSettings(
         notificationsEnabled: Boolean,
         leadTimeMinutes: Int,
@@ -364,12 +389,12 @@ class PlannerRepository(
             fromTodayOnly = true
         )
         dao.replaceSchedule(rebuilt.flatMap { it.allSlots }.map { it.toEntity() })
-        scheduler.rescheduleAll(rebuilt, lectures, settings)
+        scheduleAlarmsAsync(rebuilt, lectures, settings, delayMs = 80L)
         return rebuilt
     }
 
     suspend fun rescheduleNotificationsNow() {
-        scheduler.rescheduleAll(getSchedule(), getLectures(), prefs.getSettings())
+        scheduleAlarmsAsync(getSchedule(), getLectures(), prefs.getSettings(), delayMs = 0L)
     }
 
     suspend fun rebuildWithCurrentState(): List<DaySchedule> {
@@ -378,7 +403,7 @@ class PlannerRepository(
         val prevDays = getSchedule()
         val rebuilt = ScheduleEngine.buildSchedule(lectures, settings, prevDays)
         dao.replaceSchedule(rebuilt.flatMap { it.allSlots }.map { it.toEntity() })
-        scheduler.rescheduleAll(rebuilt, lectures, settings)
+        scheduleAlarmsAsync(rebuilt, lectures, settings, delayMs = 150L)
         return rebuilt
     }
 
@@ -412,6 +437,7 @@ class PlannerRepository(
                 put("normalStart", settings.normalStart)
                 put("normalEnd", settings.normalEnd)
                 put("soundMuted", settings.soundMuted)
+                put("soundPack", settings.soundPack.key)
                 put("notificationsEnabled", settings.notificationsEnabled)
                 put("leadTimeMinutes", settings.leadTimeMinutes)
                 put("alsoAlertAtStart", settings.alsoAlertAtStart)
@@ -484,6 +510,7 @@ class PlannerRepository(
                     normalStart = sObj.optString("normalStart", cur.normalStart),
                     normalEnd = sObj.optString("normalEnd", cur.normalEnd),
                     soundMuted = sObj.optBoolean("soundMuted", cur.soundMuted),
+                    soundPack = SoundPack.fromKey(sObj.optString("soundPack", cur.soundPack.key)),
                     notificationsEnabled = sObj.optBoolean("notificationsEnabled", cur.notificationsEnabled),
                     leadTimeMinutes = sObj.optInt("leadTimeMinutes", cur.leadTimeMinutes),
                     alsoAlertAtStart = sObj.optBoolean("alsoAlertAtStart", cur.alsoAlertAtStart),
@@ -558,7 +585,7 @@ class PlannerRepository(
                 slots = built.flatMap { it.allSlots }.map { it.toEntity() },
                 mistakes = mistakes.map { it.toEntity() }
             )
-            scheduler.rescheduleAll(built, lectures, settings)
+            scheduleAlarmsAsync(built, lectures, settings, delayMs = 100L)
         }
         true
     } catch (_: Exception) {
@@ -576,6 +603,6 @@ class PlannerRepository(
             slots = rebuilt.flatMap { it.allSlots }.map { it.toEntity() },
             mistakes = DefaultCatalog.SEED_MISTAKES.map { it.toEntity() }
         )
-        scheduler.rescheduleAll(rebuilt, fresh, defaults)
+        scheduleAlarmsAsync(rebuilt, fresh, defaults, delayMs = 100L)
     }
 }

@@ -24,12 +24,14 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -44,6 +46,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DonutLarge
 import androidx.compose.material.icons.outlined.EditNote
@@ -226,191 +229,164 @@ fun TasksScreen(
     }
 
     val listState = rememberLazyListState()
+    var isTabletLayout by remember { mutableStateOf(false) }
     val isPomoCardVisible by remember {
         derivedStateOf {
             listState.layoutInfo.visibleItemsInfo.any { it.key == "pomo_studio_card" }
         }
     }
-    LaunchedEffect(isPomoCardVisible) {
-        onPomoCardVisibilityChanged(isPomoCardVisible)
+    LaunchedEffect(isPomoCardVisible, isTabletLayout) {
+        onPomoCardVisibilityChanged(isTabletLayout || isPomoCardVisible)
     }
     DisposableEffect(Unit) {
         onDispose { onPomoCardVisibilityChanged(false) }
     }
 
-    LazyColumn(
-        state = listState,
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        // KPI toggle header & 4-KPI Strip matching Focus Studio HTML
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+    val modeStartM = if (settings.mode == StudyMode.NORMAL) DateUtils.parseHHMM(settings.normalStart) else settings.mode.defaultStartMin
+    val modeEndM = if (settings.mode == StudyMode.NORMAL) DateUtils.parseHHMM(settings.normalEnd) else settings.mode.defaultEndMin
+    var speedMenuOpen by remember { mutableStateOf(false) }
+    val currentSpeedLabel = VideoSpeed.entries
+        .find { kotlin.math.abs(settings.videoSpeed - it.value) < 0.05 }?.label
+        ?: "${settings.videoSpeed}x"
+
+    val compactControlsBar: @Composable (Boolean) -> Unit = { wideBar ->
+        StudioCard(contentPadding = PaddingValues(horizontal = 9.dp, vertical = 7.dp)) {
+            if (wideBar) {
+                // Tablet: Single ultra-slim horizontal bar for mode + hours + speed + day nav
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Insights,
-                        contentDescription = null,
-                        tint = p.primary,
-                        modifier = Modifier.size(18.dp)
+                    WebSegmentedToggle(
+                        options = StudyMode.entries,
+                        selected = settings.mode,
+                        labelOf = { it.labelAr },
+                        onSelect = onSwitchMode,
+                        compact = true,
+                        playSound = false
                     )
-                    Text(
-                        text = "ملخص اليوم والمديول",
-                        style = MaterialTheme.typography.titleSmall.copy(color = p.onSurfaceMuted)
-                    )
-                }
-                Surface(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .size(30.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onToggleKpi),
-                    shape = CircleShape,
-                    color = p.surface,
-                    border = BorderStroke(1.dp, p.border)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (settings.kpiVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                            contentDescription = if (settings.kpiVisible) "إخفاء المؤشرات" else "إظهار المؤشرات",
-                            modifier = Modifier.size(16.dp),
-                            tint = p.onSurfaceMuted
+                    InfoIconButton(onClick = { onShowInfo("mode-switch") })
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(p.surfaceAlt)
+                            .border(1.dp, p.border, RoundedCornerShape(999.dp))
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = "${DateUtils.fmtMin(modeStartM)}–${DateUtils.fmtMin(modeEndM)}",
+                            style = MonoBadgeStyle.copy(color = p.onSurfaceMuted, fontSize = 10.sp),
+                            maxLines = 1
                         )
                     }
-                }
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            StudioExpandSection(visible = settings.kpiVisible) {
-                Column(
-                    modifier = Modifier.studioEntrance(0),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        KpiMiniCard(
-                            label = "إنجاز اليوم",
-                            value = "${dayStats.pct}%",
-                            subtitle = "${dayStats.done}/${dayStats.total} محاضرة",
-                            accent = progressColor(dayStats.pct),
-                            icon = Icons.Outlined.Today,
-                            modifier = Modifier.weight(1f).fillMaxHeight()
-                        )
-                        KpiMiniCard(
-                            label = "الهامش الآمن",
-                            value = "${if (marginHours >= 0) "+" else ""}${marginHours.roundToInt()} س",
-                            subtitle = "متبقي ${remainingHours.roundToInt()} س / $studyDaysLeft يوم",
-                            accent = if (marginHours >= 0) p.success else p.error,
-                            icon = Icons.Outlined.VerifiedUser,
-                            onInfoClick = { onShowInfo("kpi-margin") },
-                            modifier = Modifier.weight(1f).fillMaxHeight()
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        KpiMiniCard(
-                            label = "إنجاز المديول",
-                            value = "$modulePct%",
-                            subtitle = "${lectures.count { it.isDone }}/${lectures.size} مكتملة",
-                            accent = p.primary,
-                            icon = Icons.Outlined.DonutLarge,
-                            modifier = Modifier.weight(1f).fillMaxHeight()
-                        )
-                        KpiMiniCard(
-                            label = "الخطوة اليتيمة",
-                            value = "${orphanLectures.size}",
-                            subtitle = if (orphanLectures.isEmpty()) "لا يوجد حالياً" else "متبقي خطوة واحدة!",
-                            accent = if (orphanLectures.isNotEmpty()) p.secondary else p.onSurfaceMuted,
-                            icon = Icons.Outlined.PendingActions,
-                            onInfoClick = { onShowInfo("kpi-orphan") },
-                            modifier = Modifier.weight(1f).fillMaxHeight()
-                        )
-                    }
-                }
-            }
-        }
-
-        // Overdue Alert Banner + Smart Reschedule
-        if (overdueLectures.isNotEmpty()) {
-            item {
-                StudioCard(
-                    modifier = Modifier.studioEntrance(1),
-                    backgroundColor = p.error.copy(alpha = if (p.isDark) 0.14f else 0.08f),
-                    borderColor = p.error.copy(alpha = 0.55f),
-                    contentPadding = PaddingValues(12.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.WarningAmber,
-                            contentDescription = null,
-                            tint = p.error,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "متأخرات: ${overdueLectures.size} محاضرة غير مكتملة",
-                                style = MaterialTheme.typography.titleSmall.copy(color = p.error)
-                            )
-                            Text(
-                                text = "أعد توزيع المتبقي بذكاء بدءاً من اليوم",
-                                style = MaterialTheme.typography.bodySmall.copy(color = p.onSurfaceMuted)
-                            )
-                        }
-                        Button(
-                            onClick = onShowRescheduleDialog,
-                            colors = ButtonDefaults.buttonColors(containerColor = p.error, contentColor = Color.White),
-                            shape = RoundedCornerShape(p.buttonRadius),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier.testTag("smart_reschedule_button")
+                    Box {
+                        Surface(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { speedMenuOpen = true }
+                                .testTag("speed_dropdown_button"),
+                            shape = RoundedCornerShape(999.dp),
+                            color = p.surfaceAlt,
+                            border = BorderStroke(1.dp, if (speedMenuOpen) p.primary else p.border)
                         ) {
-                            Text("إعادة جدولة", style = MaterialTheme.typography.labelMedium)
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(Icons.Outlined.Speed, contentDescription = "سرعة الفيديو", tint = p.primary, modifier = Modifier.size(14.dp))
+                                    Text(currentSpeedLabel, style = MonoBadgeStyle.copy(color = p.onSurface, fontWeight = FontWeight.Bold, fontSize = 10.5.sp))
+                                    val speedChevronRot by animateFloatAsState(if (speedMenuOpen) 180f else 0f, tween(180), label = "speedChevronW")
+                                    Icon(Icons.Rounded.ExpandMore, contentDescription = null, tint = p.onSurfaceMuted, modifier = Modifier.size(14.dp).graphicsLayer { rotationZ = speedChevronRot })
+                                }
+                            }
+                        }
+                        DropdownMenu(
+                            expanded = speedMenuOpen,
+                            onDismissRequest = { speedMenuOpen = false },
+                            shape = RoundedCornerShape(12.dp),
+                            containerColor = p.surface,
+                            border = BorderStroke(1.dp, p.border),
+                            modifier = Modifier.width(128.dp)
+                        ) {
+                            VideoSpeed.entries.forEach { sp ->
+                                val selected = kotlin.math.abs(settings.videoSpeed - sp.value) < 0.05
+                                DropdownMenuItem(
+                                    text = {
+                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                Text(sp.label, style = MonoBadgeStyle.copy(color = if (selected) p.primary else p.onSurface, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, fontSize = 12.sp))
+                                                if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = p.primary, modifier = Modifier.size(16.dp))
+                                            }
+                                        }
+                                    },
+                                    onClick = {
+                                        onSetVideoSpeed(sp.value)
+                                        speedMenuOpen = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                    if (activeDay != null) {
+                        val isToday = activeDay.date == DateUtils.todayStr()
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Surface(
+                                modifier = Modifier.minimumInteractiveComponentSize().size(28.dp).clip(RoundedCornerShape(7.dp)).clickable(enabled = safeDayIdx > 0) { onSelectDayIndex(safeDayIdx - 1) },
+                                shape = RoundedCornerShape(7.dp),
+                                color = Color.Transparent,
+                                border = BorderStroke(1.dp, p.border)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Rounded.ChevronRight, contentDescription = "اليوم السابق", tint = if (safeDayIdx > 0) p.onSurface else p.onSurfaceMuted.copy(alpha = 0.35f), modifier = Modifier.size(16.dp))
+                                }
+                            }
+                            Surface(
+                                modifier = Modifier.clip(RoundedCornerShape(7.dp)).combinedClickable(onClick = {}, onDoubleClick = onJumpToday),
+                                shape = RoundedCornerShape(7.dp),
+                                color = p.surfaceAlt,
+                                border = BorderStroke(1.dp, p.border)
+                            ) {
+                                Text(
+                                    text = DateUtils.formatDayAr(activeDay.date) + if (isToday) " • اليوم" else "",
+                                    style = MaterialTheme.typography.labelSmall.copy(color = p.onSurface, fontWeight = FontWeight.Medium, fontSize = 10.5.sp),
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                )
+                            }
+                            Surface(
+                                modifier = Modifier.minimumInteractiveComponentSize().size(28.dp).clip(RoundedCornerShape(7.dp)).clickable(enabled = safeDayIdx < schedule.lastIndex) { onSelectDayIndex(safeDayIdx + 1) },
+                                shape = RoundedCornerShape(7.dp),
+                                color = Color.Transparent,
+                                border = BorderStroke(1.dp, p.border)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "اليوم التالي", tint = if (safeDayIdx < schedule.lastIndex) p.onSurface else p.onSurfaceMuted.copy(alpha = 0.35f), modifier = Modifier.size(16.dp))
+                                }
+                            }
                         }
                     }
                 }
-            }
-        }
-
-        // Exact HTML unified controlsBarHtml:
-        // Row 1: compact mode switcher [عادي | مضغوط | فائق] + [start – end] time badge
-        // Row 2: custom video speed dropdown [speed 1.0x v] + compact day navigator [> date <]
-        item {
-            val modeStartM = if (settings.mode == StudyMode.NORMAL) DateUtils.parseHHMM(settings.normalStart) else settings.mode.defaultStartMin
-            val modeEndM = if (settings.mode == StudyMode.NORMAL) DateUtils.parseHHMM(settings.normalEnd) else settings.mode.defaultEndMin
-            var speedMenuOpen by remember { mutableStateOf(false) }
-            val currentSpeedLabel = VideoSpeed.entries
-                .find { kotlin.math.abs(settings.videoSpeed - it.value) < 0.05 }?.label
-                ?: "${settings.videoSpeed}x"
-
-            StudioCard(contentPadding = PaddingValues(12.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    // Row 1: Compact mode toggle + start–end time pill
+            } else {
+                // Phone: Ultra-compact tight 2-row controls bar so tasks start right near the top
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(1.dp)) {
                             WebSegmentedToggle(
                                 options = StudyMode.entries,
                                 selected = settings.mode,
                                 labelOf = { it.labelAr },
                                 onSelect = onSwitchMode,
-                                compact = true
+                                compact = true,
+                                playSound = false
                             )
                             InfoIconButton(onClick = { onShowInfo("mode-switch") })
                         }
@@ -419,22 +395,19 @@ fun TasksScreen(
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(p.surfaceAlt)
                                 .border(1.dp, p.border, RoundedCornerShape(999.dp))
-                                .padding(horizontal = 9.dp, vertical = 4.dp)
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = "${DateUtils.fmtMin(modeStartM)} – ${DateUtils.fmtMin(modeEndM)}",
-                                style = MonoBadgeStyle.copy(color = p.onSurfaceMuted, fontSize = 10.sp),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                text = "${DateUtils.fmtMin(modeStartM)}–${DateUtils.fmtMin(modeEndM)}",
+                                style = MonoBadgeStyle.copy(color = p.onSurfaceMuted, fontSize = 9.5.sp),
+                                maxLines = 1
                             )
                         }
                     }
-
-                    // Row 2: Custom speed dropdown (start) + Day Navigator (end)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Box {
                             Surface(
@@ -449,37 +422,14 @@ fun TasksScreen(
                             ) {
                                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Speed,
-                                            contentDescription = "سرعة الفيديو",
-                                            tint = p.primary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Text(
-                                            text = currentSpeedLabel,
-                                            style = MonoBadgeStyle.copy(
-                                                color = p.onSurface,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 11.sp
-                                            )
-                                        )
-                                        val speedChevronRot by animateFloatAsState(
-                                            targetValue = if (speedMenuOpen) 180f else 0f,
-                                            animationSpec = tween(220),
-                                            label = "speedChevron"
-                                        )
-                                        Icon(
-                                            imageVector = Icons.Rounded.ExpandMore,
-                                            contentDescription = null,
-                                            tint = p.onSurfaceMuted,
-                                            modifier = Modifier
-                                                .size(15.dp)
-                                                .graphicsLayer { rotationZ = speedChevronRot }
-                                        )
+                                        Icon(Icons.Outlined.Speed, contentDescription = "سرعة الفيديو", tint = p.primary, modifier = Modifier.size(13.dp))
+                                        Text(currentSpeedLabel, style = MonoBadgeStyle.copy(color = p.onSurface, fontWeight = FontWeight.Bold, fontSize = 10.sp))
+                                        val speedChevronRot by animateFloatAsState(if (speedMenuOpen) 180f else 0f, tween(180), label = "speedChevronM")
+                                        Icon(Icons.Rounded.ExpandMore, contentDescription = null, tint = p.onSurfaceMuted, modifier = Modifier.size(13.dp).graphicsLayer { rotationZ = speedChevronRot })
                                     }
                                 }
                             }
@@ -496,27 +446,9 @@ fun TasksScreen(
                                     DropdownMenuItem(
                                         text = {
                                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Text(
-                                                        text = sp.label,
-                                                        style = MonoBadgeStyle.copy(
-                                                            color = if (selected) p.primary else p.onSurface,
-                                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                            fontSize = 12.sp
-                                                        )
-                                                    )
-                                                    if (selected) {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.Check,
-                                                            contentDescription = null,
-                                                            tint = p.primary,
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
-                                                    }
+                                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(sp.label, style = MonoBadgeStyle.copy(color = if (selected) p.primary else p.onSurface, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, fontSize = 12.sp))
+                                                    if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = p.primary, modifier = Modifier.size(16.dp))
                                                 }
                                             }
                                         },
@@ -537,76 +469,39 @@ fun TasksScreen(
                                 horizontalArrangement = Arrangement.End
                             ) {
                                 Surface(
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .size(32.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable(enabled = safeDayIdx > 0) { onSelectDayIndex(safeDayIdx - 1) },
-                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.minimumInteractiveComponentSize().size(27.dp).clip(RoundedCornerShape(7.dp)).clickable(enabled = safeDayIdx > 0) { onSelectDayIndex(safeDayIdx - 1) },
+                                    shape = RoundedCornerShape(7.dp),
                                     color = Color.Transparent,
                                     border = BorderStroke(1.dp, p.border)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.ChevronRight,
-                                            contentDescription = "اليوم السابق",
-                                            tint = if (safeDayIdx > 0) p.onSurface else p.onSurfaceMuted.copy(alpha = 0.35f),
-                                            modifier = Modifier.size(18.dp)
-                                        )
+                                        Icon(Icons.Rounded.ChevronRight, contentDescription = "اليوم السابق", tint = if (safeDayIdx > 0) p.onSurface else p.onSurfaceMuted.copy(alpha = 0.35f), modifier = Modifier.size(16.dp))
                                     }
                                 }
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Spacer(modifier = Modifier.width(3.dp))
                                 Surface(
-                                    modifier = Modifier
-                                        .weight(1f, fill = false)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .combinedClickable(
-                                            onClick = {},
-                                            onDoubleClick = onJumpToday
-                                        ),
-                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.weight(1f, fill = false).clip(RoundedCornerShape(7.dp)).combinedClickable(onClick = {}, onDoubleClick = onJumpToday),
+                                    shape = RoundedCornerShape(7.dp),
                                     color = p.surfaceAlt,
                                     border = BorderStroke(1.dp, p.border)
                                 ) {
-                                    AnimatedContent(
-                                        targetState = activeDay.date to isToday,
-                                        transitionSpec = {
-                                            (fadeIn(tween(200)) + slideInHorizontally { it / 6 }) togetherWith
-                                                (fadeOut(tween(130)) + slideOutHorizontally { -it / 6 })
-                                        },
-                                        label = "dayNavLabel"
-                                    ) { (dStr, todayFlag) ->
-                                        Text(
-                                            text = DateUtils.formatDayAr(dStr) + if (todayFlag) " • اليوم" else "",
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                color = p.onSurface,
-                                                fontWeight = FontWeight.Medium,
-                                                fontSize = 11.sp
-                                            ),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp)
-                                        )
-                                    }
+                                    Text(
+                                        text = DateUtils.formatDayAr(activeDay.date) + if (isToday) " • اليوم" else "",
+                                        style = MaterialTheme.typography.labelSmall.copy(color = p.onSurface, fontWeight = FontWeight.Medium, fontSize = 10.sp),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                                    )
                                 }
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Spacer(modifier = Modifier.width(3.dp))
                                 Surface(
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .size(32.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable(enabled = safeDayIdx < schedule.lastIndex) { onSelectDayIndex(safeDayIdx + 1) },
-                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.minimumInteractiveComponentSize().size(27.dp).clip(RoundedCornerShape(7.dp)).clickable(enabled = safeDayIdx < schedule.lastIndex) { onSelectDayIndex(safeDayIdx + 1) },
+                                    shape = RoundedCornerShape(7.dp),
                                     color = Color.Transparent,
                                     border = BorderStroke(1.dp, p.border)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.ChevronLeft,
-                                            contentDescription = "اليوم التالي",
-                                            tint = if (safeDayIdx < schedule.lastIndex) p.onSurface else p.onSurfaceMuted.copy(alpha = 0.35f),
-                                            modifier = Modifier.size(18.dp)
-                                        )
+                                        Icon(Icons.Rounded.ChevronLeft, contentDescription = "اليوم التالي", tint = if (safeDayIdx < schedule.lastIndex) p.onSurface else p.onSurfaceMuted.copy(alpha = 0.35f), modifier = Modifier.size(16.dp))
                                     }
                                 }
                             }
@@ -615,93 +510,255 @@ fun TasksScreen(
                 }
             }
         }
+    }
 
-        // Pomodoro Studio moved to bottom of TasksScreen matching Focus Studio HTML
+    val kpiGridContent: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                KpiMiniCard(
+                    label = "إنجاز اليوم",
+                    value = "${dayStats.pct}%",
+                    subtitle = "${dayStats.done}/${dayStats.total} محاضرة",
+                    accent = progressColor(dayStats.pct),
+                    icon = Icons.Outlined.Today,
+                    modifier = Modifier.weight(1f).fillMaxHeight()
+                )
+                KpiMiniCard(
+                    label = "الهامش الآمن",
+                    value = "${if (marginHours >= 0) "+" else ""}${marginHours.roundToInt()} س",
+                    subtitle = "متبقي ${remainingHours.roundToInt()} س / $studyDaysLeft يوم",
+                    accent = if (marginHours >= 0) p.success else p.error,
+                    icon = Icons.Outlined.VerifiedUser,
+                    onInfoClick = { onShowInfo("kpi-margin") },
+                    modifier = Modifier.weight(1f).fillMaxHeight()
+                )
+            }
+            Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                KpiMiniCard(
+                    label = "إنجاز المديول",
+                    value = "$modulePct%",
+                    subtitle = "${lectures.count { it.isDone }}/${lectures.size} مكتملة",
+                    accent = p.primary,
+                    icon = Icons.Outlined.DonutLarge,
+                    modifier = Modifier.weight(1f).fillMaxHeight()
+                )
+                KpiMiniCard(
+                    label = "الخطوة اليتيمة",
+                    value = "${orphanLectures.size}",
+                    subtitle = if (orphanLectures.isEmpty()) "لا يوجد حالياً" else "متبقي خطوة واحدة!",
+                    accent = if (orphanLectures.isNotEmpty()) p.secondary else p.onSurfaceMuted,
+                    icon = Icons.Outlined.PendingActions,
+                    onInfoClick = { onShowInfo("kpi-orphan") },
+                    modifier = Modifier.weight(1f).fillMaxHeight()
+                )
+            }
+        }
+    }
 
-        // Section Header (Add Lecture moved to Settings per user request)
-        item {
+    val pomoCardContent: @Composable () -> Unit = {
+        if (focusLecture != null) {
+            val mins = pomoSecondsLeft / 60
+            val secs = pomoSecondsLeft % 60
+            val clock = "${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}"
+            val progress = if (pomoTotalSeconds > 0) (1f - pomoSecondsLeft.toFloat() / pomoTotalSeconds.toFloat()).coerceIn(0f, 1f) else 0f
+
+            StudioCard(
+                borderColor = if (pomoRunning) p.primary.copy(alpha = 0.7f) else p.border,
+                backgroundColor = if (pomoRunning) p.primarySoft.copy(alpha = if (p.isDark) 0.16f else 0.12f) else p.surface
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        StudioPulseDot(color = if (pomoRunning) p.primary else p.secondary, active = pomoRunning, dotSize = 9.dp, haloSize = 18.dp)
+                        Text("استوديو التركيز (بومودورو)", style = MaterialTheme.typography.titleSmall.copy(color = p.onSurface))
+                        InfoIconButton(onClick = { onShowInfo("focus-pomo") })
+                    }
+                    Surface(
+                        modifier = Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(999.dp)).clickable(onClick = onToggleFloatOrb),
+                        shape = RoundedCornerShape(999.dp),
+                        color = p.surfaceAlt,
+                        border = BorderStroke(1.dp, p.border)
+                    ) {
+                        Row(modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(Icons.Outlined.PictureInPictureAlt, contentDescription = "مؤقت عائم", tint = p.primary, modifier = Modifier.size(14.dp))
+                            Text("عائم", style = MaterialTheme.typography.labelSmall.copy(color = p.primary))
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ProgressRing(
+                        progress = progress,
+                        color = if (pomoRunning) p.primary else p.secondary,
+                        size = 86.dp,
+                        strokeWidth = 7.dp,
+                        centerText = clock,
+                        centerSubText = if (pomoRunning) "يركّز" else "متوقف"
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        SubjectChip(subject = focusLecture.subject)
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Text(focusLecture.title, style = MaterialTheme.typography.titleSmall.copy(color = p.onSurface), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text("الوقت الفعلي المسجّل: ${focusLecture.actualMins} دقيقة", style = MaterialTheme.typography.labelSmall.copy(color = p.onSurfaceMuted))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = onTogglePomoRun,
+                                colors = ButtonDefaults.buttonColors(containerColor = p.primary, contentColor = p.onPrimary),
+                                shape = RoundedCornerShape(p.buttonRadius),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                modifier = Modifier.testTag("pomo_toggle_button")
+                            ) {
+                                AnimatedContent(
+                                    targetState = pomoRunning,
+                                    transitionSpec = { (fadeIn(tween(180)) + scaleIn(initialScale = 0.7f)) togetherWith (fadeOut(tween(120)) + scaleOut(targetScale = 0.7f)) },
+                                    label = "pomoBtnIcon"
+                                ) { running ->
+                                    Icon(if (running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                }
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(if (pomoRunning) "إيقاف" else "ابدأ التركيز")
+                            }
+                            IconButton(
+                                onClick = onResetPomo,
+                                modifier = Modifier.clip(CircleShape).background(p.surfaceAlt)
+                            ) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = "إعادة ضبط المؤقت", tint = p.onSurfaceMuted)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val overdueStrip: @Composable () -> Unit = {
+        if (overdueLectures.isNotEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = p.error.copy(alpha = if (p.isDark) 0.14f else 0.08f),
+                border = BorderStroke(1.dp, p.error.copy(alpha = 0.50f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = p.error, modifier = Modifier.size(18.dp))
+                    Text(
+                        text = "متأخرات: ${overdueLectures.size} محاضرة",
+                        style = MaterialTheme.typography.labelLarge.copy(color = p.error, fontWeight = FontWeight.Bold),
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Button(
+                        onClick = onShowRescheduleDialog,
+                        colors = ButtonDefaults.buttonColors(containerColor = p.error, contentColor = Color.White),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 3.dp),
+                        modifier = Modifier.height(30.dp).testTag("smart_reschedule_button")
+                    ) {
+                        Text("إعادة جدولة", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+    }
+
+    val tasksHeaderRow: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
             Text(
                 text = "مهام اليوم",
-                style = MaterialTheme.typography.titleMedium.copy(color = p.onSurface),
-                modifier = Modifier.padding(top = 4.dp, start = 2.dp)
+                style = MaterialTheme.typography.titleMedium.copy(color = p.onSurface, fontWeight = FontWeight.Bold)
             )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "${dayStats.pct}% • ${dayStats.done}/${dayStats.total}",
+                    style = MonoBadgeStyle.copy(color = progressColor(dayStats.pct), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                )
+                Surface(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onToggleKpi),
+                    shape = CircleShape,
+                    color = p.surface,
+                    border = BorderStroke(1.dp, p.border)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (settings.kpiVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                            contentDescription = if (settings.kpiVisible) "إخفاء المؤشرات" else "إظهار المؤشرات",
+                            modifier = Modifier.size(15.dp),
+                            tint = p.onSurfaceMuted
+                        )
+                    }
+                }
+            }
         }
+    }
 
-        // Active Day Slots wrapped in smooth AnimatedContent on day change
-        item(key = "active-day-slots-container") {
-            AnimatedContent(
-                targetState = safeDayIdx,
-                transitionSpec = {
-                    val dir = if (targetState >= initialState) 1 else -1
-                    (fadeIn(tween(240, easing = StudioMotion.EaseOut)) +
-                        slideInHorizontally(tween(260, easing = StudioMotion.EaseOut)) { -dir * (it / 8) }) togetherWith
-                        (fadeOut(tween(150)) +
-                            slideOutHorizontally(tween(200)) { dir * (it / 10) })
-                },
-                label = "daySlotsTransition"
-            ) { dayIdxNow ->
-                val dayNow = schedule.getOrNull(dayIdxNow)
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (dayNow == null || dayNow.slots.isEmpty()) {
-                        StudioCard(modifier = Modifier.studioEntrance(0, replayKey = dayIdxNow)) {
-                            Text(
-                                text = if (dayNow?.isExamDay == true) "🎓 يوم امتحان موديول Reproductive — بالتوفيق!" else "لا توجد مهام نشطة متبقية في هذا اليوم 🎉",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    color = if (dayNow?.isExamDay == true) p.primary else p.success
-                                )
-                            )
+    val daySlotsBlock: @Composable () -> Unit = {
+        val dayNow = schedule.getOrNull(safeDayIdx)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (dayNow == null || dayNow.slots.isEmpty()) {
+                StudioCard {
+                    Text(
+                        text = if (dayNow?.isExamDay == true) "🎓 يوم امتحان موديول Reproductive — بالتوفيق!" else "لا توجد مهام نشطة متبقية في هذا اليوم 🎉",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            color = if (dayNow?.isExamDay == true) p.primary else p.success
+                        )
+                    )
+                }
+            } else {
+                dayNow.slots.forEach { slot ->
+                    when (slot.type) {
+                        SlotType.BREAK -> BreakSlotCard(slot)
+                        SlotType.EXAM -> StudioCard(backgroundColor = p.primarySoft, borderColor = p.primary) {
+                            Text(slot.title, style = MaterialTheme.typography.titleMedium.copy(color = p.primary))
                         }
-                    } else {
-                        dayNow.slots.forEachIndexed { sIdx, slot ->
-                            Box(modifier = Modifier.studioEntrance(sIdx, replayKey = dayIdxNow, offsetYDp = 12f, stepDelayMs = 45)) {
-                                when (slot.type) {
-                                    SlotType.BREAK -> BreakSlotCard(slot)
-                                    SlotType.EXAM -> StudioCard(
-                                        backgroundColor = p.primarySoft,
-                                        borderColor = p.primary
-                                    ) {
-                                        Text(
-                                            text = slot.title,
-                                            style = MaterialTheme.typography.titleMedium.copy(color = p.primary)
-                                        )
-                                    }
-                                    SlotType.REVISION -> RevisionSlotCard(slot)
-                                    SlotType.STUDY -> {
-                                        val lec = slot.lectureId?.let { lecById[it] }
-                                        if (lec != null) {
-                                            LectureTaskCard(
-                                                lecture = lec,
-                                                slot = slot,
-                                                isFocused = focusLecture?.id == lec.id,
-                                                onFocusClick = { onSelectFocusLecture(lec.id) },
-                                                onToggleStep = { step -> onToggleStep(lec.id, step) },
-                                                onToggleAllDone = { target -> onToggleAllDone(lec.id, target) },
-                                                onUpdateNote = { text -> onUpdateNote(lec.id, text) },
-                                                onSetConfidence = { stars -> onSetConfidence(lec.id, stars) },
-                                                onOpenUrl = openUrl,
-                                                onEdit = { onEditLecture(lec) },
-                                                onWatch = { onWatchLecture(lec) },
-                                                onSolve = { onSolveLecture(lec) }
-                                            )
-                                        }
-                                    }
-                                }
+                        SlotType.REVISION -> RevisionSlotCard(slot)
+                        SlotType.STUDY -> {
+                            val lec = slot.lectureId?.let { lecById[it] }
+                            if (lec != null) {
+                                LectureTaskCard(
+                                    lecture = lec,
+                                    slot = slot,
+                                    isFocused = focusLecture?.id == lec.id,
+                                    onFocusClick = { onSelectFocusLecture(lec.id) },
+                                    onToggleStep = { step -> onToggleStep(lec.id, step) },
+                                    onToggleAllDone = { target -> onToggleAllDone(lec.id, target) },
+                                    onUpdateNote = { text -> onUpdateNote(lec.id, text) },
+                                    onSetConfidence = { stars -> onSetConfidence(lec.id, stars) },
+                                    onOpenUrl = openUrl,
+                                    onEdit = { onEditLecture(lec) },
+                                    onWatch = { onWatchLecture(lec) },
+                                    onSolve = { onSolveLecture(lec) }
+                                )
                             }
                         }
                     }
                 }
             }
         }
+    }
 
-        // Collapsible Completed Section
-        val doneSlots = activeDay?.doneSlots.orEmpty()
+    val doneSlots = activeDay?.doneSlots.orEmpty()
+    val doneSectionBlock: @Composable () -> Unit = {
         if (doneSlots.isNotEmpty()) {
-            item {
+            Column {
                 Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(p.cardRadius))
-                        .clickable { doneCollapsed = !doneCollapsed },
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(p.cardRadius)).clickable { doneCollapsed = !doneCollapsed },
                     shape = RoundedCornerShape(p.cardRadius),
                     color = p.success.copy(alpha = if (p.isDark) 0.14f else 0.10f),
                     border = BorderStroke(1.dp, p.success.copy(alpha = 0.45f))
@@ -711,34 +768,16 @@ fun TasksScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = p.success, modifier = Modifier.size(18.dp))
-                            Text(
-                                text = "تم إنجازها (${doneSlots.size})",
-                                style = MaterialTheme.typography.titleSmall.copy(color = p.success)
-                            )
+                            Text("تم إنجازها (${doneSlots.size})", style = MaterialTheme.typography.titleSmall.copy(color = p.success))
                         }
-                        val doneRot by animateFloatAsState(
-                            targetValue = if (doneCollapsed) 0f else 180f,
-                            animationSpec = tween(220),
-                            label = "doneChevron"
-                        )
-                        Icon(
-                            imageVector = Icons.Rounded.ExpandMore,
-                            contentDescription = "طي أو توسيع",
-                            tint = p.success,
-                            modifier = Modifier.graphicsLayer { rotationZ = doneRot }
-                        )
+                        val doneRot by animateFloatAsState(if (doneCollapsed) 0f else 180f, tween(220), label = "doneChevron")
+                        Icon(Icons.Rounded.ExpandMore, contentDescription = "طي أو توسيع", tint = p.success, modifier = Modifier.graphicsLayer { rotationZ = doneRot })
                     }
                 }
                 StudioExpandSection(visible = !doneCollapsed) {
-                    Column(
-                        modifier = Modifier.padding(top = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
+                    Column(modifier = Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         doneSlots.forEach { slot ->
                             val lec = slot.lectureId?.let { lecById[it] }
                             if (lec != null) {
@@ -762,140 +801,82 @@ fun TasksScreen(
                 }
             }
         }
+    }
 
-        // Focus Studio Pomodoro Card at the VERY BOTTOM matching user request & HTML
-        if (focusLecture != null) {
-            item(key = "pomo_studio_card") {
-                val mins = pomoSecondsLeft / 60
-                val secs = pomoSecondsLeft % 60
-                val clock = "${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}"
-                val progress = if (pomoTotalSeconds > 0) (1f - pomoSecondsLeft.toFloat() / pomoTotalSeconds.toFloat()).coerceIn(0f, 1f) else 0f
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isTablet = maxWidth >= 720.dp
+        LaunchedEffect(isTablet) { isTabletLayout = isTablet }
 
-                Spacer(modifier = Modifier.height(6.dp))
-                StudioCard(
-                    borderColor = if (pomoRunning) p.primary.copy(alpha = 0.7f) else p.border,
-                    backgroundColor = if (pomoRunning) p.primarySoft.copy(alpha = if (p.isDark) 0.16f else 0.12f) else p.surface
+        if (isTablet) {
+            // ===== Tablet Canonical 2-Column Layout =====
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                compactControlsBar(true)
+                overdueStrip()
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.Top
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                    // Main tasks column
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.weight(1.38f),
+                        contentPadding = PaddingValues(bottom = 84.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            StudioPulseDot(
-                                color = if (pomoRunning) p.primary else p.secondary,
-                                active = pomoRunning,
-                                dotSize = 9.dp,
-                                haloSize = 18.dp
-                            )
-                            Text(
-                                text = "استوديو التركيز (بومودورو)",
-                                style = MaterialTheme.typography.titleSmall.copy(color = p.onSurface)
-                            )
-                            InfoIconButton(onClick = { onShowInfo("focus-pomo") })
-                        }
-                        Surface(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable(onClick = onToggleFloatOrb),
-                            shape = RoundedCornerShape(999.dp),
-                            color = p.surfaceAlt,
-                            border = BorderStroke(1.dp, p.border)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.PictureInPictureAlt,
-                                    contentDescription = "مؤقت عائم",
-                                    tint = p.primary,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = "عائم",
-                                    style = MaterialTheme.typography.labelSmall.copy(color = p.primary)
-                                )
-                            }
+                        item { tasksHeaderRow() }
+                        item(key = "active-day-slots-container") { daySlotsBlock() }
+                        if (doneSlots.isNotEmpty()) {
+                            item { doneSectionBlock() }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    // Supporting side pane: KPI Summary + Pomodoro Studio
+                    Column(
+                        modifier = Modifier
+                            .weight(0.92f)
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = 84.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        ProgressRing(
-                            progress = progress,
-                            color = if (pomoRunning) p.primary else p.secondary,
-                            size = 86.dp,
-                            strokeWidth = 7.dp,
-                            centerText = clock,
-                            centerSubText = if (pomoRunning) "يركّز" else "متوقف"
-                        )
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            SubjectChip(subject = focusLecture.subject)
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                Text(
-                                    text = focusLecture.title,
-                                    style = MaterialTheme.typography.titleSmall.copy(color = p.onSurface),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Text(
-                                text = "الوقت الفعلي المسجّل: ${focusLecture.actualMins} دقيقة",
-                                style = MaterialTheme.typography.labelSmall.copy(color = p.onSurfaceMuted)
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
-                                    onClick = onTogglePomoRun,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = p.primary,
-                                        contentColor = p.onPrimary
-                                    ),
-                                    shape = RoundedCornerShape(p.buttonRadius),
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                                    modifier = Modifier.testTag("pomo_toggle_button")
-                                ) {
-                                    AnimatedContent(
-                                        targetState = pomoRunning,
-                                        transitionSpec = {
-                                            (fadeIn(tween(180)) + scaleIn(initialScale = 0.7f)) togetherWith
-                                                (fadeOut(tween(120)) + scaleOut(targetScale = 0.7f))
-                                        },
-                                        label = "pomoBtnIcon"
-                                    ) { running ->
-                                        Icon(
-                                            imageVector = if (running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(if (pomoRunning) "إيقاف" else "ابدأ التركيز")
-                                }
-                                IconButton(
-                                    onClick = onResetPomo,
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(p.surfaceAlt)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Refresh,
-                                        contentDescription = "إعادة ضبط المؤقت",
-                                        tint = p.onSurfaceMuted
-                                    )
-                                }
-                            }
+                        pomoCardContent()
+                        StudioExpandSection(visible = settings.kpiVisible) {
+                            kpiGridContent()
                         }
+                    }
+                }
+            }
+        } else {
+            // ===== Phone Layout: Tasks Start Right Near the Top! =====
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                item { compactControlsBar(false) }
+                if (overdueLectures.isNotEmpty()) {
+                    item { overdueStrip() }
+                }
+                item { tasksHeaderRow() }
+                item(key = "active-day-slots-container") { daySlotsBlock() }
+                if (doneSlots.isNotEmpty()) {
+                    item { doneSectionBlock() }
+                }
+                item {
+                    StudioExpandSection(visible = settings.kpiVisible) {
+                        kpiGridContent()
+                    }
+                }
+                if (focusLecture != null) {
+                    item(key = "pomo_studio_card") {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        pomoCardContent()
                     }
                 }
             }
@@ -1363,55 +1344,67 @@ private fun LectureTaskCard(
                     }
                 }
 
-                // Bottom row matching HTML lines 1052–1060: 5 Stars | مشاهدة + حل + إنجاز الكل
-                Row(
+                // Confidence stars on their own clean compact row so Watch/Solve/DoneAll never squish or wrap
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Confidence stars (compact filled star icon like HTML)
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(0.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        (1..5).forEach { star ->
-                            val filled = star <= lecture.confidence
-                            val starScale by animateFloatAsState(
-                                targetValue = if (filled) 1.12f else 0.92f,
-                                animationSpec = StudioMotion.bouncySpring(),
-                                label = "starScale"
+                        Text(
+                            text = "مستوى الثقة:",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = p.onSurfaceMuted,
+                                fontSize = 11.sp
                             )
-                            val starTint by animateColorAsState(
-                                targetValue = if (filled) p.secondary else p.border,
-                                animationSpec = tween(200),
-                                label = "starTint"
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .clickable { onSetConfidence(star) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Star,
-                                    contentDescription = "ثقة $star نجوم",
-                                    tint = starTint,
-                                    modifier = Modifier
-                                        .size(18.dp)
-                                        .graphicsLayer {
-                                            scaleX = starScale
-                                            scaleY = starScale
-                                        }
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(0.dp)
+                        ) {
+                            (1..5).forEach { star ->
+                                val filled = star <= lecture.confidence
+                                val starScale by animateFloatAsState(
+                                    targetValue = if (filled) 1.12f else 0.92f,
+                                    animationSpec = StudioMotion.snappySpring(),
+                                    label = "starScale"
                                 )
+                                val starTint by animateColorAsState(
+                                    targetValue = if (filled) p.secondary else p.border,
+                                    animationSpec = tween(120),
+                                    label = "starTint"
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .clickable { onSetConfidence(star) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Star,
+                                        contentDescription = "ثقة $star نجوم",
+                                        tint = starTint,
+                                        modifier = Modifier
+                                            .size(19.dp)
+                                            .graphicsLayer {
+                                                scaleX = starScale
+                                                scaleY = starScale
+                                            }
+                                    )
+                                }
                             }
                         }
                     }
 
-                    // Action buttons: مشاهدة (or استكمال) + حل + إنجاز الكل
+                    // Restored spacious action buttons row: مشاهدة (or استكمال) + حل + إنجاز الكل
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         val resumeText = if (lecture.videoLastSec > 0) {
@@ -1423,79 +1416,91 @@ private fun LectureTaskCard(
                         }
                         Surface(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .weight(1.15f)
+                                .clip(RoundedCornerShape(10.dp))
                                 .clickable(onClick = onWatch)
                                 .testTag("watch_lec_${lecture.id}"),
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(10.dp),
                             color = p.primary
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                horizontalArrangement = Arrangement.Center
                             ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = p.onPrimary, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = p.onPrimary, modifier = Modifier.size(17.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = resumeText,
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         color = p.onPrimary,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 11.sp
+                                        fontSize = 11.5.sp
                                     ),
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
 
                         Surface(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .weight(0.95f)
+                                .clip(RoundedCornerShape(10.dp))
                                 .clickable(onClick = onSolve)
                                 .testTag("solve_lec_${lecture.id}"),
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(10.dp),
                             color = p.primarySoft,
                             border = BorderStroke(1.dp, p.primary.copy(alpha = 0.5f))
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                horizontalArrangement = Arrangement.Center
                             ) {
-                                Icon(Icons.Outlined.Quiz, contentDescription = null, tint = p.primary, modifier = Modifier.size(14.dp))
+                                Icon(Icons.Outlined.Quiz, contentDescription = null, tint = p.primary, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = "حل",
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         color = p.primary,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 11.sp
+                                        fontSize = 11.5.sp
                                     ),
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
 
                         Surface(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .weight(1.1f)
+                                .clip(RoundedCornerShape(10.dp))
                                 .clickable { onToggleAllDone(!done) }
                                 .testTag("mark_all_${lecture.id}"),
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(10.dp),
                             color = Color.Transparent,
                             border = BorderStroke(1.dp, p.border)
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                horizontalArrangement = Arrangement.Center
                             ) {
-                                Icon(Icons.Rounded.DoneAll, contentDescription = null, tint = p.onSurface, modifier = Modifier.size(15.dp))
+                                Icon(Icons.Rounded.DoneAll, contentDescription = null, tint = p.onSurface, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = if (done) "تراجع" else "إنجاز الكل",
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         color = p.onSurface,
-                                        fontSize = 10.5.sp
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 11.sp
                                     ),
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }

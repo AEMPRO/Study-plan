@@ -314,6 +314,6 @@ object ScheduleEngine {
         val exact = schedule.indexOfFirst { it.date == today }
         if (exact >= 0) return exact
         val next = schedule.indexOfFirst { it.date > today }
-        return if (next >= 0) next else 0
+        return if (next >= 0) next else schedule.lastIndex
     }
 }

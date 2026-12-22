@@ -23,5 +23,8 @@ class ReproPlannerApp : Application() {
         repository = PlannerRepository(this, db.plannerDao(), prefs, notificationScheduler)
         val cached = com.example.ui.theme.SplashThemeCache.readSettings(this)
         com.example.ui.theme.AppIconManager.applyNightMode(this, cached.isDarkMode)
+        com.example.audio.SoundEffects.isMuted = cached.soundMuted
+        com.example.audio.SoundEffects.activePack = cached.soundPack
+        com.example.audio.SoundEffects.init(this, cached.soundPack)
     }
 }

@@ -44,71 +44,71 @@ object StudioMotion {
     val EaseInOut = FastOutSlowInEasing
 
     fun <T> bouncySpring() = spring<T>(
-        dampingRatio = 0.62f,
-        stiffness = Spring.StiffnessMedium
+        dampingRatio = 0.70f,
+        stiffness = Spring.StiffnessHigh
     )
 
     fun <T> smoothSpring() = spring<T>(
-        dampingRatio = 0.80f,
-        stiffness = Spring.StiffnessMediumLow
+        dampingRatio = 0.85f,
+        stiffness = Spring.StiffnessMedium
     )
 
     fun <T> snappySpring() = spring<T>(
-        dampingRatio = 0.78f,
+        dampingRatio = 0.88f,
         stiffness = Spring.StiffnessHigh
     )
 }
 
 /**
- * Plays a smooth 0f -> 1f progress animation every time this composable enters composition
+ * Plays a crisp, snappy 0f -> 1f progress animation every time this composable enters composition
  * or [replayKey] changes (great for charts, bars, curves, and progress rings).
  */
 @Composable
 fun rememberReplayProgress(
     replayKey: Any? = Unit,
-    durationMs: Int = 850,
+    durationMs: Int = 220,
     delayMs: Int = 0
 ): Float {
+    val cappedDuration = durationMs.coerceAtMost(320)
+    val cappedDelay = delayMs.coerceAtMost(30)
     val anim = remember(replayKey) { Animatable(0f) }
     LaunchedEffect(replayKey) {
         anim.snapTo(0f)
-        if (delayMs > 0) delay(delayMs.toLong())
+        if (cappedDelay > 0) delay(cappedDelay.toLong())
         anim.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = durationMs, easing = StudioMotion.EaseOut)
+            animationSpec = tween(durationMillis = cappedDuration, easing = StudioMotion.EaseOut)
         )
     }
     return anim.value
 }
 
 /**
- * Subtle staggered fade + upward slide entrance executed purely on GPU graphicsLayer.
+ * Ultra-fast zero-delay GPU fade + subtle slide entrance (zero lag on tab/screen switches).
  */
 fun Modifier.studioEntrance(
     index: Int = 0,
     replayKey: Any? = Unit,
-    offsetYDp: Float = 16f,
-    durationMs: Int = 340,
-    stepDelayMs: Int = 40
+    offsetYDp: Float = 4f,
+    durationMs: Int = 95,
+    stepDelayMs: Int = 0
 ): Modifier = composed {
-    val progress = remember(replayKey, index) { Animatable(0f) }
+    val progress = remember(replayKey, index) { Animatable(0.35f) }
     LaunchedEffect(replayKey, index) {
-        val wait = (index.coerceIn(0, 8) * stepDelayMs).toLong()
-        if (wait > 0L) delay(wait)
         progress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = durationMs, easing = StudioMotion.EaseOut)
+            animationSpec = tween(durationMillis = durationMs.coerceAtMost(110), easing = StudioMotion.EaseOut)
         )
     }
-    val p = progress.value
     this.graphicsLayer {
+        val p = progress.value
         alpha = p
         translationY = (1f - p) * offsetYDp * density
     }
 }
 
 /**
- * Linear progress bar that smoothly builds from 0 on first appearance and animates subsequent changes.
+ * Linear progress bar that snaps in smoothly and updates rapidly.
  */
 @Composable
 fun AnimatedLinearProgress(
@@ -117,14 +117,14 @@ fun AnimatedLinearProgress(
     trackColor: Color,
     modifier: Modifier = Modifier,
     height: Dp = 8.dp,
-    durationMs: Int = 750
+    durationMs: Int = 180
 ) {
-    val anim = remember { Animatable(0f) }
+    val anim = remember { Animatable(progress.coerceIn(0f, 1f)) }
     val clamped = progress.coerceIn(0f, 1f)
     LaunchedEffect(clamped) {
         anim.animateTo(
             targetValue = clamped,
-            animationSpec = tween(durationMillis = durationMs, easing = StudioMotion.EaseOut)
+            animationSpec = tween(durationMillis = durationMs.coerceAtMost(240), easing = StudioMotion.EaseOut)
         )
     }
     LinearProgressIndicator(
@@ -140,7 +140,7 @@ fun AnimatedLinearProgress(
 }
 
 /**
- * Cohesive expand/collapse container used across expandable cards, panels, and drawers.
+ * Fast, snappy expand/collapse container used across expandable cards, panels, and drawers.
  */
 @Composable
 fun StudioExpandSection(
@@ -151,12 +151,12 @@ fun StudioExpandSection(
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = fadeIn(tween(240)) + expandVertically(
-            animationSpec = StudioMotion.smoothSpring(),
+        enter = fadeIn(tween(75)) + expandVertically(
+            animationSpec = StudioMotion.snappySpring(),
             expandFrom = Alignment.Top
         ),
-        exit = fadeOut(tween(180)) + shrinkVertically(
-            animationSpec = tween(220, easing = StudioMotion.EaseInOut),
+        exit = fadeOut(tween(60)) + shrinkVertically(
+            animationSpec = tween(75, easing = StudioMotion.EaseInOut),
             shrinkTowards = Alignment.Top
         ),
         content = content

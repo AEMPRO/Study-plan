@@ -29,6 +29,7 @@ class PreferencesStore(private val context: Context) {
         val NORMAL_START = stringPreferencesKey("normal_start")
         val NORMAL_END = stringPreferencesKey("normal_end")
         val SOUND_MUTED = booleanPreferencesKey("sound_muted")
+        val SOUND_PACK = stringPreferencesKey("sound_pack")
         val NOTIF_ENABLED = booleanPreferencesKey("notif_enabled")
         val LEAD_TIME_MIN = intPreferencesKey("lead_time_min")
         val ALSO_AT_START = booleanPreferencesKey("also_at_start")
@@ -52,6 +53,7 @@ class PreferencesStore(private val context: Context) {
         normalStart = prefs[Keys.NORMAL_START] ?: "11:00",
         normalEnd = prefs[Keys.NORMAL_END] ?: "21:00",
         soundMuted = prefs[Keys.SOUND_MUTED] ?: false,
+        soundPack = SoundPack.fromKey(prefs[Keys.SOUND_PACK]),
         notificationsEnabled = prefs[Keys.NOTIF_ENABLED] ?: true,
         leadTimeMinutes = prefs[Keys.LEAD_TIME_MIN] ?: 10,
         alsoAlertAtStart = prefs[Keys.ALSO_AT_START] ?: false,
@@ -93,6 +95,7 @@ class PreferencesStore(private val context: Context) {
             prefs[Keys.NORMAL_START] = next.normalStart
             prefs[Keys.NORMAL_END] = next.normalEnd
             prefs[Keys.SOUND_MUTED] = next.soundMuted
+            prefs[Keys.SOUND_PACK] = next.soundPack.key
             prefs[Keys.NOTIF_ENABLED] = next.notificationsEnabled
             prefs[Keys.LEAD_TIME_MIN] = next.leadTimeMinutes
             prefs[Keys.ALSO_AT_START] = next.alsoAlertAtStart

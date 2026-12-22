@@ -201,24 +201,22 @@ fun TimetableScreen(
             AnimatedContent(
                 targetState = layout,
                 transitionSpec = {
-                    val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-                    (fadeIn(tween(240, easing = StudioMotion.EaseOut)) +
-                        slideInHorizontally(tween(260, easing = StudioMotion.EaseOut)) { -dir * (it / 9) }) togetherWith
-                        (fadeOut(tween(150)) +
-                            slideOutHorizontally(tween(200)) { dir * (it / 12) })
+                    fadeIn(tween(100, easing = StudioMotion.EaseOut)) togetherWith fadeOut(tween(65))
                 },
                 label = "timetableLayoutSwitch"
             ) { currentLayout ->
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (currentLayout == TimetableLayout.TIMELINE) {
                         if (activeDay != null) {
-                            val allSlots = activeDay.allSlots
-                                .filter { it.startMin != null && it.endMin != null }
-                                .sortedBy { it.startMin }
+                            val allSlots = remember(activeDay) {
+                                activeDay.allSlots
+                                    .filter { it.startMin != null && it.endMin != null }
+                                    .sortedBy { it.startMin }
+                            }
                             val axisStart = minOf(dayStartM, allSlots.minOfOrNull { it.startMin ?: dayStartM } ?: dayStartM)
                             val axisEnd = maxOf(dayEndM, allSlots.maxOfOrNull { it.endMin ?: dayEndM } ?: dayEndM)
                             val totalSpanM = (axisEnd - axisStart).coerceAtLeast(60).toFloat()
-                            val axisBuildProg = rememberReplayProgress(replayKey = activeDay.date to settings.mode, durationMs = 820)
+                            val axisBuildProg = rememberReplayProgress(replayKey = activeDay.date to settings.mode, durationMs = 380)
 
                             // 2. Exact HTML horizontalAxisHtml card
                             StudioCard(
@@ -376,18 +374,22 @@ fun TimetableScreen(
                     }
                 } else {
                     // ===== EXACT HTML "جدول المديول" GRID VIEW =====
-                    val filteredDays = schedule.mapIndexed { i, d -> Triple(d, i, ScheduleEngine.getDayStats(d, lecById)) }
-                        .filter { (d, _, ds) ->
-                            when (filter) {
-                                TimetableFilter.ALL -> true
-                                TimetableFilter.DONE -> ds.pct == 100 && ds.total > 0
-                                TimetableFilter.PENDING -> ds.pct < 100
-                                TimetableFilter.OVERDUE -> d.date < today && ds.pct < 100 && !d.isExamDay
+                    val filteredDays = remember(schedule, lecById, filter, today) {
+                        schedule.mapIndexed { i, d -> Triple(d, i, ScheduleEngine.getDayStats(d, lecById)) }
+                            .filter { (d, _, ds) ->
+                                when (filter) {
+                                    TimetableFilter.ALL -> true
+                                    TimetableFilter.DONE -> ds.pct == 100 && ds.total > 0
+                                    TimetableFilter.PENDING -> ds.pct < 100
+                                    TimetableFilter.OVERDUE -> d.date < today && ds.pct < 100 && !d.isExamDay
+                                }
                             }
-                        }
-                    val pastDays = filteredDays.filter { (d, _, _) -> d.date < today }
-                    val currentAndFuture = filteredDays.filter { (d, _, _) -> d.date >= today }
-                    val totalSchedMins = schedule.sumOf { ScheduleEngine.getDayStats(it, lecById).mins }
+                    }
+                    val pastDays = remember(filteredDays, today) { filteredDays.filter { (d, _, _) -> d.date < today } }
+                    val currentAndFuture = remember(filteredDays, today) { filteredDays.filter { (d, _, _) -> d.date >= today } }
+                    val totalSchedMins = remember(schedule, lecById) {
+                        schedule.sumOf { ScheduleEngine.getDayStats(it, lecById).mins }
+                    }
 
                     // Exact HTML Filter bar card + total duration readout
                     StudioCard(
@@ -493,7 +495,7 @@ fun TimetableScreen(
                         }
                     } else {
                         currentAndFuture.forEachIndexed { i, (d, idx, _) ->
-                            Box(modifier = Modifier.studioEntrance(i, replayKey = filter, stepDelayMs = 35)) {
+                            Box(modifier = Modifier.studioEntrance(i, replayKey = filter, stepDelayMs = 15, durationMs = 150)) {
                                 HtmlModuleGridCard(
                                     day = d,
                                     lecById = lecById,

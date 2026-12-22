@@ -3,10 +3,12 @@ package com.example.data
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 object DateUtils {
-    private val isoFormat: SimpleDateFormat
-        get() = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    private val isoFormatLocal = object : ThreadLocal<SimpleDateFormat>() {
+        override fun initialValue(): SimpleDateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    }
 
     private val arabicLocale = Locale("ar", "EG")
 
@@ -18,6 +20,9 @@ object DateUtils {
         "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
         "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"
     )
+
+    private val dayArCache = ConcurrentHashMap<String, String>()
+    private val satOffsetCache = ConcurrentHashMap<String, Int>()
 
     fun pad2(n: Int): String = n.toString().padStart(2, '0')
 
@@ -43,7 +48,7 @@ object DateUtils {
                 cal.set(Calendar.MONTH, parts[1].toInt() - 1)
                 cal.set(Calendar.DAY_OF_MONTH, parts[2].toInt())
             } else {
-                isoFormat.parse(dateStr)?.let { cal.time = it }
+                isoFormatLocal.get()?.parse(dateStr)?.let { cal.time = it }
             }
             cal
         } catch (_: Exception) {
@@ -74,18 +79,24 @@ object DateUtils {
 
     /** Matches JS `(first.getDay() + 1) % 7` where Saturday is column 0. */
     fun saturdayBasedOffset(dateStr: String): Int {
-        val cal = parseDate(dateStr)
-        // Calendar.DAY_OF_WEEK: SUNDAY=1..SATURDAY=7 -> JS getDay(): 0=SUN..6=SAT
-        val jsDay = cal.get(Calendar.DAY_OF_WEEK) - 1
-        return (jsDay + 1) % 7
+        if (satOffsetCache.size > 400) satOffsetCache.clear()
+        return satOffsetCache.getOrPut(dateStr) {
+            val cal = parseDate(dateStr)
+            // Calendar.DAY_OF_WEEK: SUNDAY=1..SATURDAY=7 -> JS getDay(): 0=SUN..6=SAT
+            val jsDay = cal.get(Calendar.DAY_OF_WEEK) - 1
+            (jsDay + 1) % 7
+        }
     }
 
     fun formatDayAr(dateStr: String): String {
-        val cal = parseDate(dateStr)
-        val dow = arabicDayNames[(cal.get(Calendar.DAY_OF_WEEK) - 1).coerceIn(0, 6)]
-        val day = cal.get(Calendar.DAY_OF_MONTH)
-        val month = arabicMonthNames[cal.get(Calendar.MONTH).coerceIn(0, 11)]
-        return "$dow، $day $month"
+        if (dayArCache.size > 400) dayArCache.clear()
+        return dayArCache.getOrPut(dateStr) {
+            val cal = parseDate(dateStr)
+            val dow = arabicDayNames[(cal.get(Calendar.DAY_OF_WEEK) - 1).coerceIn(0, 6)]
+            val day = cal.get(Calendar.DAY_OF_MONTH)
+            val month = arabicMonthNames[cal.get(Calendar.MONTH).coerceIn(0, 11)]
+            "$dow، $day $month"
+        }
     }
 
     fun parseHHMM(hhmm: String, fallbackMin: Int = 11 * 60): Int {

@@ -161,12 +161,12 @@ fun ProgressRing(
     LaunchedEffect(clamped) {
         animProgress.animateTo(
             targetValue = clamped,
-            animationSpec = tween(durationMillis = 820, easing = StudioMotion.EaseOut)
+            animationSpec = tween(durationMillis = 380, easing = StudioMotion.EaseOut)
         )
     }
     val animColor by animateColorAsState(
         targetValue = color,
-        animationSpec = tween(260),
+        animationSpec = tween(140),
         label = "ringColor"
     )
     Box(
@@ -309,8 +309,8 @@ fun KpiMiniCard(
                 AnimatedContent(
                     targetState = value,
                     transitionSpec = {
-                        (fadeIn(tween(220)) + slideInVertically { it / 3 }) togetherWith
-                            (fadeOut(tween(150)) + slideOutVertically { -it / 3 })
+                        (fadeIn(tween(120)) + slideInVertically { it / 4 }) togetherWith
+                            (fadeOut(tween(80)) + slideOutVertically { -it / 4 })
                     },
                     label = "kpiVal"
                 ) { v ->
@@ -345,23 +345,24 @@ fun StudioPillChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     accentColor: Color? = null,
-    badgeCount: Int? = null
+    badgeCount: Int? = null,
+    playSound: Boolean = true
 ) {
     val p = PlannerTheme.palette
     val activeColor = accentColor ?: p.primary
     val bgColor by animateColorAsState(
         targetValue = if (selected) activeColor.copy(alpha = if (p.isDark) 0.20f else 0.13f) else p.surfaceAlt,
-        animationSpec = tween(220),
+        animationSpec = tween(110),
         label = "pillBg"
     )
     val borderColor by animateColorAsState(
         targetValue = if (selected) activeColor else p.border,
-        animationSpec = tween(220),
+        animationSpec = tween(110),
         label = "pillBorder"
     )
     val textColor by animateColorAsState(
         targetValue = if (selected) activeColor else p.onSurfaceMuted,
-        animationSpec = tween(220),
+        animationSpec = tween(110),
         label = "pillText"
     )
     val pillScale by animateFloatAsState(
@@ -377,7 +378,12 @@ fun StudioPillChip(
             }
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(999.dp))
-            .clickable(onClick = onClick),
+            .clickable {
+                if (playSound && !selected) {
+                    com.example.audio.SoundEffects.playTap()
+                }
+                onClick()
+            },
         shape = RoundedCornerShape(999.dp),
         color = bgColor,
         border = BorderStroke(
@@ -433,7 +439,8 @@ fun <T> WebSegmentedToggle(
     modifier: Modifier = Modifier,
     fillWidth: Boolean = false,
     compact: Boolean = false,
-    tagPrefix: String = "seg"
+    tagPrefix: String = "seg",
+    playSound: Boolean = true
 ) {
     val p = PlannerTheme.palette
     Row(
@@ -450,17 +457,17 @@ fun <T> WebSegmentedToggle(
             val isSel = option == selected
             val segBg by animateColorAsState(
                 targetValue = if (isSel) p.primary else Color.Transparent,
-                animationSpec = tween(220, easing = StudioMotion.EaseOut),
+                animationSpec = tween(110, easing = StudioMotion.EaseOut),
                 label = "segBg"
             )
             val segFg by animateColorAsState(
                 targetValue = if (isSel) p.onPrimary else p.onSurfaceMuted,
-                animationSpec = tween(220, easing = StudioMotion.EaseOut),
+                animationSpec = tween(110, easing = StudioMotion.EaseOut),
                 label = "segFg"
             )
             val segScale by animateFloatAsState(
                 targetValue = if (isSel) 1f else 0.96f,
-                animationSpec = StudioMotion.bouncySpring(),
+                animationSpec = StudioMotion.snappySpring(),
                 label = "segScale"
             )
             Box(
@@ -472,7 +479,12 @@ fun <T> WebSegmentedToggle(
                     }
                     .clip(RoundedCornerShape(999.dp))
                     .background(segBg)
-                    .clickable { onSelect(option) }
+                    .clickable {
+                        if (playSound && !isSel) {
+                            com.example.audio.SoundEffects.playTap()
+                        }
+                        onSelect(option)
+                    }
                     .padding(
                         horizontal = if (compact) 10.dp else 13.dp,
                         vertical = if (compact) 5.dp else 6.dp

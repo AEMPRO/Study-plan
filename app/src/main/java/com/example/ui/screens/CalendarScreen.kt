@@ -18,19 +18,23 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Star
@@ -107,45 +111,39 @@ fun CalendarScreen(
 
     val weekDays = listOf("سبت", "أحد", "إثن", "ثلا", "أرب", "خمي", "جمع")
 
-    LazyColumn(
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        // Exact HTML compact segmented pill toggle (الشهر | الأسبوع)
-        item {
+    val headerBlock: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = "التقويم والمراجعة",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            color = p.onSurface,
-                            fontWeight = FontWeight.Bold
-                        )
+                Text(
+                    text = "التقويم والمراجعة",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        color = p.onSurface,
+                        fontWeight = FontWeight.Bold
                     )
-                    InfoIconButton(onClick = { onShowInfo("cal-modes") })
-                }
-                WebSegmentedToggle(
-                    options = CalendarMode.entries,
-                    selected = mode,
-                    labelOf = { it.labelAr },
-                    onSelect = { mode = it }
                 )
+                InfoIconButton(onClick = { onShowInfo("cal-modes") })
             }
+            WebSegmentedToggle(
+                options = CalendarMode.entries,
+                selected = mode,
+                labelOf = { it.labelAr },
+                onSelect = { mode = it }
+            )
         }
+    }
 
-        // Calendar Grid (Month or Week) matching Focus Studio HTML renderCompactCell EXACTLY:
-        item {
-            StudioCard(
-                modifier = Modifier.studioEntrance(0),
-                contentPadding = PaddingValues(10.dp)
-            ) {
+    val calendarGridBlock: @Composable () -> Unit = {
+        StudioCard(
+            modifier = Modifier.studioEntrance(0),
+            contentPadding = PaddingValues(10.dp)
+        ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -368,14 +366,13 @@ fun CalendarScreen(
                         }
                     }
                 }
-                }
             }
         }
+    }
 
-        // Selected Day Preview Card with smooth transition on day tap
+    val selectedDayBlock: @Composable () -> Unit = {
         if (selectedDay != null) {
-            item {
-                AnimatedContent(
+            AnimatedContent(
                     targetState = selectedDay,
                     transitionSpec = {
                         (fadeIn(tween(220)) + scaleIn(initialScale = 0.97f, animationSpec = StudioMotion.smoothSpring())) togetherWith
@@ -440,17 +437,16 @@ fun CalendarScreen(
                                             )
                                         }
                                     }
-                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
 
-        // Spaced Repetition Card
-        item {
-            StudioCard {
+    val spacedRepBlock: @Composable () -> Unit = {
+        StudioCard {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -495,12 +491,11 @@ fun CalendarScreen(
                         }
                     }
                 }
-            }
         }
+    }
 
-        // Orphan Step Card
-        item {
-            StudioCard {
+    val orphanBlock: @Composable () -> Unit = {
+        StudioCard {
                 Text(
                     text = "الخطوة اليتيمة (${orphanLectures.size})",
                     style = MaterialTheme.typography.titleSmall.copy(color = p.onSurface)
@@ -545,6 +540,58 @@ fun CalendarScreen(
                         }
                     }
                 }
+        }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isTablet = maxWidth >= 720.dp
+        if (isTablet) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                headerBlock()
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1.32f)
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = 88.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        calendarGridBlock()
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(0.95f)
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = 88.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        selectedDayBlock()
+                        spacedRepBlock()
+                        orphanBlock()
+                    }
+                }
+            }
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 104.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item { headerBlock() }
+                item { calendarGridBlock() }
+                if (selectedDay != null) {
+                    item { selectedDayBlock() }
+                }
+                item { spacedRepBlock() }
+                item { orphanBlock() }
             }
         }
     }
