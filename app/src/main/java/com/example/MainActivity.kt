@@ -1,8 +1,13 @@
 package com.example
 
 import android.Manifest
+import android.content.Intent
+import android.graphics.drawable.ColorDrawable
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -10,15 +15,26 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -30,32 +46,36 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Analytics
+import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.Quiz
 import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.TaskAlt
-import androidx.compose.material.icons.outlined.VolumeOff
-import androidx.compose.material.icons.outlined.VolumeUp
-import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.TaskAlt
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
@@ -65,7 +85,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,512 +100,849 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.DateUtils
 import com.example.data.PlannerTab
-import com.example.data.ScheduleEngine
-import com.example.data.StudyMode
+import com.example.data.StepKey
 import com.example.notifications.NotificationHelper
-import com.example.ui.PlannerUiState
 import com.example.ui.PlannerViewModel
-import com.example.ui.components.AmbientBackground
+import com.example.ui.components.AmebroCompanyLogo
+import com.example.ui.components.AppBrandLogo
+import com.example.ui.components.FloatingFocusOrb
+import com.example.ui.components.StudioMotion
+import com.example.ui.screens.AddEditLectureDialog
 import com.example.ui.screens.CalendarScreen
-import com.example.ui.screens.SettingsBottomSheet
+import com.example.ui.screens.ConfirmResetDialog
+import com.example.ui.screens.InfoExplanationDialog
+import com.example.ui.screens.QuestionsScreen
+import com.example.ui.screens.RequirementsScreen
+import com.example.ui.screens.SettingsSheet
+import com.example.ui.screens.SmartRescheduleDialog
+import com.example.ui.screens.SplashScreen
 import com.example.ui.screens.StatsScreen
 import com.example.ui.screens.TasksScreen
 import com.example.ui.screens.TimetableScreen
+import com.example.ui.screens.VideoPlayerModal
+import androidx.compose.ui.graphics.toArgb
+import com.example.ui.theme.AppIconManager
+import com.example.ui.theme.MonoBadgeStyle
 import com.example.ui.theme.PlannerTheme
 import com.example.ui.theme.ReproPlannerTheme
+import com.example.ui.theme.SplashThemeCache
+import com.example.ui.theme.buildAppPalette
 import kotlinx.coroutines.launch
+import java.util.concurrent.TimeUnit
+
+private data class NavTabSpec(
+    val tab: PlannerTab,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val labelRes: Int
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        val cachedSettings = SplashThemeCache.readSettings(this)
+        setTheme(AppIconManager.themeResFor(cachedSettings.accentColor))
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        val initialPalette = buildAppPalette(
+            style = cachedSettings.themeStyle,
+            accent = cachedSettings.accentColor,
+            isDark = cachedSettings.isDarkMode
         )
-        val app = application as ReproPlannerApp
+        window.setBackgroundDrawable(ColorDrawable(initialPalette.ground.toArgb()))
+        val initBarStyle = if (cachedSettings.isDarkMode) {
+            SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+        }
+        enableEdgeToEdge(statusBarStyle = initBarStyle, navigationBarStyle = initBarStyle)
         setContent {
-            val vm: PlannerViewModel = viewModel(
-                factory = PlannerViewModel.Factory(app.repository)
-            )
-            val state by vm.uiState.collectAsStateWithLifecycle()
+            PlannerRoot()
+        }
+    }
 
-            ReproPlannerTheme(mode = state.settings.mode) {
-                PlannerAppShell(
-                    state = state,
-                    vm = vm,
-                    canScheduleExactAlarms = { app.notificationScheduler.canScheduleExact() }
-                )
-            }
+    override fun onResume() {
+        super.onResume()
+        AppIconManager.clearBackgroundSyncSuppression()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        val isInteractive = getSystemService(PowerManager::class.java)?.isInteractive ?: true
+        if (!isChangingConfigurations && isInteractive) {
+            AppIconManager.flushPendingLauncherIcon(applicationContext)
         }
     }
 }
 
 @Composable
-private fun PlannerAppShell(
-    state: PlannerUiState,
-    vm: PlannerViewModel,
-    canScheduleExactAlarms: () -> Boolean
-) {
+private fun PlannerRoot(vm: PlannerViewModel = viewModel()) {
+    val state by vm.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val p = PlannerTheme.palette
-    val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
-    var hasNotifPermission by remember {
-        mutableStateOf(NotificationHelper.hasNotificationPermission(context))
-    }
-
+    var hasNotifPermission by remember { mutableStateOf(NotificationHelper.hasNotificationPermission(context)) }
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         hasNotifPermission = granted || NotificationHelper.hasNotificationPermission(context)
         if (granted) {
-            vm.rescheduleNotificationsOnPermissionGranted()
-            scope.launch { snackbarHostState.showSnackbar("تم تفعيل إشعارات المحاضرات بنجاح") }
+            vm.showToast("تم تفعيل الإشعارات المخصصة بنجاح ✓")
         }
     }
 
-    LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotifPermission) {
-            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
-
-    BackHandler(enabled = state.isSettingsOpen || state.activeTab != PlannerTab.TASKS) {
-        if (state.isSettingsOpen) {
-            vm.closeSettings()
-        } else {
-            vm.selectTab(PlannerTab.TASKS)
-        }
-    }
-
-    AmbientBackground {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val useRail = maxWidth >= 700.dp
-
-            Scaffold(
-                containerColor = Color.Transparent,
-                contentWindowInsets = WindowInsets.safeDrawing,
-                snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-                bottomBar = {
-                    if (!useRail) {
-                        PlannerBottomNavBar(
-                            activeTab = state.activeTab,
-                            onSelectTab = vm::selectTab
-                        )
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val json = vm.exportBackupJson()
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
                     }
-                }
-            ) { innerPadding ->
-                Row(modifier = Modifier.fillMaxSize()) {
-                    if (useRail) {
-                        PlannerNavigationRail(
-                            activeTab = state.activeTab,
-                            onSelectTab = vm::selectTab,
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .windowInsetsPadding(WindowInsets.navigationBars)
-                        )
-                    }
-
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .padding(top = innerPadding.calculateTopPadding()),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .widthIn(max = 760.dp)
-                        ) {
-                            TopHeaderBar(
-                                mode = state.settings.mode,
-                                soundMuted = state.settings.soundMuted,
-                                notifEnabled = state.settings.notificationsEnabled && hasNotifPermission,
-                                onSelectMode = vm::switchMode,
-                                onToggleSound = vm::toggleSoundMuted,
-                                onOpenSettings = {
-                                    hasNotifPermission = NotificationHelper.hasNotificationPermission(context)
-                                    vm.openSettings()
-                                }
-                            )
-                        }
-
-                        if (state.isLoading) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CircularProgressIndicator(color = p.modeColor)
-                            }
-                        } else {
-                            val contentBottom = PaddingValues(bottom = innerPadding.calculateBottomPadding())
-                            val dayStats = ScheduleEngine.getDayStats(state.activeDay, state.lecturesById)
-
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .widthIn(max = 760.dp)
-                                    .weight(1f)
-                            ) {
-                                when (state.activeTab) {
-                                    PlannerTab.TASKS -> TasksScreen(
-                                        day = state.activeDay,
-                                        dayStats = dayStats,
-                                        dayIndex = state.safeDayIndex,
-                                        totalDays = state.schedule.size.coerceAtLeast(1),
-                                        lecturesById = state.lecturesById,
-                                        expandedMainCards = state.expandedMainCards,
-                                        openSubtasks = state.openSubtasks,
-                                        doneSectionCollapsed = state.doneSectionCollapsed,
-                                        onStepDay = vm::stepDay,
-                                        onToggleMainCard = vm::toggleMainCard,
-                                        onToggleSubtasks = vm::toggleSubtasks,
-                                        onToggleStep = vm::toggleStep,
-                                        onMarkAllToggle = vm::toggleMarkAllLecture,
-                                        onToggleDoneSection = vm::toggleDoneSection,
-                                        contentPadding = contentBottom
-                                    )
-
-                                    PlannerTab.TIMETABLE -> TimetableScreen(
-                                        day = state.activeDay,
-                                        dayStats = dayStats,
-                                        dayIndex = state.safeDayIndex,
-                                        totalDays = state.schedule.size.coerceAtLeast(1),
-                                        layout = state.timetableLayout,
-                                        onSelectLayout = vm::selectTimetableLayout,
-                                        onStepDay = vm::stepDay,
-                                        contentPadding = contentBottom
-                                    )
-
-                                    PlannerTab.CALENDAR -> CalendarScreen(
-                                        schedule = state.schedule,
-                                        lecturesById = state.lecturesById,
-                                        activeDayIndex = state.safeDayIndex,
-                                        calendarMode = state.calendarMode,
-                                        onSelectMode = vm::selectCalendarMode,
-                                        onOpenDay = vm::openDay,
-                                        contentPadding = contentBottom
-                                    )
-
-                                    PlannerTab.STATS -> StatsScreen(
-                                        schedule = state.schedule,
-                                        lectures = state.lectures,
-                                        lecturesById = state.lecturesById,
-                                        activeDayIndex = state.safeDayIndex,
-                                        dayStats = dayStats,
-                                        openStatsSubjects = state.openStatsSubjects,
-                                        onToggleSubjectAccordion = vm::toggleSubjectAccordion,
-                                        contentPadding = contentBottom
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    vm.showToast("تم تصدير النسخة الاحتياطية بنجاح ✓")
+                }.onFailure {
+                    vm.showToast("تعذّر حفظ ملف النسخة الاحتياطية")
                 }
             }
         }
     }
 
-    if (state.isSettingsOpen) {
-        SettingsBottomSheet(
-            settings = state.settings,
-            hasNotificationPermission = hasNotifPermission,
-            canScheduleExactAlarms = canScheduleExactAlarms(),
-            onRequestNotificationPermission = {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    if (!raw.isNullOrBlank()) {
+                        vm.importBackupJson(raw)
+                    }
+                }.onFailure {
+                    vm.showToast("تعذّر فتح ملف النسخة الاحتياطية")
                 }
-            },
-            onRebuildSchedule = { s, e, ns, ne ->
-                vm.rebuildSchedule(s, e, ns, ne)
-                scope.launch { snackbarHostState.showSnackbar("تم تحديث الجدول وإعادة جدولة الإشعارات") }
-            },
-            onResetAll = {
-                vm.resetAll()
-                scope.launch { snackbarHostState.showSnackbar("تمت إعادة ضبط التقدم والجدول") }
-            },
-            onUpdateNotificationSettings = vm::updateNotificationSettings,
-            onSendTestNotification = {
-                scope.launch { snackbarHostState.showSnackbar("تم إرسال إشعار تجريبي") }
-            },
-            onDismiss = vm::closeSettings
+            }
+        }
+    }
+
+    LaunchedEffect(state.toastMessage) {
+        val msg = state.toastMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            vm.clearToast()
+        }
+    }
+
+    BackHandler(enabled = !state.showSplash && (drawerState.isOpen || state.showRequirements || state.currentTab != PlannerTab.TASKS)) {
+        when {
+            drawerState.isOpen -> scope.launch { drawerState.close() }
+            state.showRequirements -> vm.setShowRequirements(false)
+            state.currentTab != PlannerTab.TASKS -> vm.selectTab(PlannerTab.TASKS)
+        }
+    }
+
+    ReproPlannerTheme(
+        themeStyle = state.settings.themeStyle,
+        accentColor = state.settings.accentColor,
+        isDarkMode = state.settings.isDarkMode
+    ) {
+        val p = PlannerTheme.palette
+        val activity = context as? ComponentActivity
+        LaunchedEffect(state.settings.isDarkMode, state.settings.themeStyle, state.settings.accentColor) {
+            SplashThemeCache.writeSettings(context, state.settings)
+            AppIconManager.applyNightMode(context, state.settings.isDarkMode)
+        }
+        LaunchedEffect(p.ground, state.settings.isDarkMode) {
+            activity?.let { act ->
+                act.window.setBackgroundDrawable(ColorDrawable(p.ground.toArgb()))
+                val barStyle = if (state.settings.isDarkMode) {
+                    SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                }
+                act.enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+            }
+        }
+        val examDaysLeft = remember(state.settings.examDate) {
+            val todayMs = DateUtils.parseDate(DateUtils.todayStr()).timeInMillis
+            val examMs = DateUtils.parseDate(state.settings.examDate).timeInMillis
+            TimeUnit.MILLISECONDS.toDays(examMs - todayMs).toInt().coerceAtLeast(0)
+        }
+        val navItems = listOf(
+            NavTabSpec(PlannerTab.TASKS, Icons.Rounded.TaskAlt, Icons.Outlined.TaskAlt, R.string.nav_tasks),
+            NavTabSpec(PlannerTab.TIMETABLE, Icons.Rounded.Schedule, Icons.Outlined.Schedule, R.string.nav_timetable),
+            NavTabSpec(PlannerTab.CALENDAR, Icons.Rounded.CalendarMonth, Icons.Outlined.CalendarMonth, R.string.nav_calendar),
+            NavTabSpec(PlannerTab.QUESTIONS, Icons.Rounded.Quiz, Icons.Outlined.Quiz, R.string.nav_questions),
+            NavTabSpec(PlannerTab.STATS, Icons.Rounded.Analytics, Icons.Outlined.Analytics, R.string.nav_stats)
         )
-    }
-}
 
-@Composable
-private fun TopHeaderBar(
-    mode: StudyMode,
-    soundMuted: Boolean,
-    notifEnabled: Boolean,
-    onSelectMode: (StudyMode) -> Unit,
-    onToggleSound: () -> Unit,
-    onOpenSettings: () -> Unit
-) {
-    val p = PlannerTheme.palette
-    val modeIcon = when (mode) {
-        StudyMode.NORMAL -> Icons.Rounded.Spa
-        StudyMode.COMPRESSED -> Icons.Rounded.Bolt
-        StudyMode.ULTRA -> Icons.Rounded.LocalFireDepartment
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(p.modeBg)
-                        .border(1.dp, p.borderStrong, RoundedCornerShape(13.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = modeIcon,
-                        contentDescription = null,
-                        tint = p.modeColor,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-                Column {
-                    Text(
-                        text = stringResource(R.string.brand_title),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
-                        color = p.text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = mode.subtitleAr,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = p.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                IconButton(
-                    onClick = onToggleSound,
-                    modifier = Modifier.testTag("sound_toggle_button")
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(p.surface)
-                            .border(1.dp, p.border, RoundedCornerShape(11.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (soundMuted) Icons.Outlined.VolumeOff else Icons.Outlined.VolumeUp,
-                            contentDescription = stringResource(
-                                if (soundMuted) R.string.cd_sound_off else R.string.cd_sound_on
-                            ),
-                            tint = if (soundMuted) p.textSecondary else p.modeColor,
-                            modifier = Modifier.size(19.dp)
-                        )
+        Box(modifier = Modifier.fillMaxSize().background(p.ground)) {
+            AnimatedContent(
+                targetState = state.showRequirements,
+                transitionSpec = {
+                    if (targetState) {
+                        (fadeIn(tween(260)) + slideInHorizontally { -it / 5 }) togetherWith
+                            (fadeOut(tween(180)) + scaleOut(targetScale = 0.97f))
+                    } else {
+                        (fadeIn(tween(240)) + scaleIn(initialScale = 0.97f)) togetherWith
+                            (fadeOut(tween(200)) + slideOutHorizontally { -it / 5 })
                     }
-                }
-
-                IconButton(
-                    onClick = onOpenSettings,
-                    modifier = Modifier.testTag("settings_button")
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(p.surface)
-                            .border(1.dp, p.border, RoundedCornerShape(11.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Settings,
-                            contentDescription = stringResource(R.string.cd_settings),
-                            tint = p.text,
-                            modifier = Modifier.size(19.dp)
-                        )
-                        Box(
+                },
+                label = "reqScreenTransition"
+            ) { showReq ->
+                if (showReq) {
+                    RequirementsScreen(
+                        checkedIds = state.settings.reqChecks,
+                        onToggleReq = vm::toggleRequirement,
+                        onBack = { vm.setShowRequirements(false) }
+                    )
+                } else {
+                // Wrap drawer in opposite direction (LTR) so it opens from the LEFT side in Arabic RTL,
+                // while keeping all sheet & screen content properly RTL.
+                val appLayoutDir = LocalLayoutDirection.current
+                val oppositeDir = if (appLayoutDir == LayoutDirection.Rtl) LayoutDirection.Ltr else LayoutDirection.Rtl
+                CompositionLocalProvider(LocalLayoutDirection provides oppositeDir) {
+                ModalNavigationDrawer(
+                    drawerState = drawerState,
+                    gesturesEnabled = !state.showSplash,
+                    drawerContent = {
+                        CompositionLocalProvider(LocalLayoutDirection provides appLayoutDir) {
+                        ModalDrawerSheet(
+                            drawerContainerColor = p.surface,
+                            drawerContentColor = p.onSurface,
                             modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(6.dp)
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(if (notifEnabled) p.modeColor else Color(0xFFF59E0B))
-                        )
+                                .widthIn(max = 310.dp)
+                                .fillMaxHeight()
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                // Brand Header inside Side Drawer
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(44.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(p.surfaceAlt),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            AppBrandLogo(accentColor = p.primary, size = 34.dp)
+                                        }
+                                        Column {
+                                            Text(
+                                                text = "Study Planner",
+                                                style = MaterialTheme.typography.titleMedium.copy(
+                                                    color = p.onSurface,
+                                                    fontWeight = FontWeight.Bold
+                                                ),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "باقي $examDaysLeft يوم • ${state.settings.examDate}",
+                                                style = MonoBadgeStyle.copy(
+                                                    fontSize = 10.sp,
+                                                    color = p.primary,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            )
+                                        }
+                                    }
+                                    IconButton(onClick = { scope.launch { drawerState.close() } }) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "إغلاق القائمة", tint = p.onSurfaceMuted)
+                                    }
+                                }
+
+                                HorizontalDivider(color = p.border)
+
+                                // Quick actions: Settings + Dark/Light Mode inside Side Drawer
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            scope.launch { drawerState.close() }
+                                            vm.setShowSettings(true)
+                                        }
+                                        .testTag("drawer_settings_button"),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = p.primarySoft,
+                                    border = BorderStroke(1.dp, p.primary.copy(alpha = 0.45f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(Icons.Outlined.Tune, contentDescription = null, tint = p.primary, modifier = Modifier.size(21.dp))
+                                        Column {
+                                            Text(
+                                                text = "الإعدادات والثيم والإشعارات",
+                                                style = MaterialTheme.typography.titleSmall.copy(color = p.primary, fontWeight = FontWeight.Bold)
+                                            )
+                                            Text(
+                                                text = "تغيير الثيم، لون الأيقونة، إضافة محاضرة، كتم الصوت",
+                                                style = MaterialTheme.typography.labelSmall.copy(color = p.onSurfaceMuted, fontSize = 9.5.sp)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable(onClick = vm::toggleDarkMode)
+                                        .testTag("drawer_theme_toggle"),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = p.surfaceAlt,
+                                    border = BorderStroke(1.dp, p.border)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (state.settings.isDarkMode) Icons.Outlined.WbSunny else Icons.Outlined.Bedtime,
+                                                contentDescription = null,
+                                                tint = p.secondary,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Text(
+                                                text = if (state.settings.isDarkMode) "التبديل إلى الوضع النهاري" else "التبديل إلى الوضع الليلي",
+                                                style = MaterialTheme.typography.labelMedium.copy(color = p.onSurface)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                HorizontalDivider(color = p.border)
+
+                                // Navigation Tabs
+                                Text(
+                                    text = "الأقسام",
+                                    style = MaterialTheme.typography.labelSmall.copy(color = p.onSurfaceMuted),
+                                    modifier = Modifier.padding(horizontal = 6.dp)
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    navItems.forEach { spec ->
+                                        val selected = state.currentTab == spec.tab
+                                        NavigationDrawerItem(
+                                            selected = selected,
+                                            onClick = {
+                                                vm.selectTab(spec.tab)
+                                                scope.launch { drawerState.close() }
+                                            },
+                                            icon = {
+                                                Icon(
+                                                    if (selected) spec.selectedIcon else spec.unselectedIcon,
+                                                    contentDescription = stringResource(spec.labelRes)
+                                                )
+                                            },
+                                            label = { Text(stringResource(spec.labelRes)) },
+                                            colors = NavigationDrawerItemDefaults.colors(
+                                                selectedContainerColor = p.primarySoft,
+                                                selectedIconColor = p.primary,
+                                                selectedTextColor = p.primary,
+                                                unselectedIconColor = p.onSurfaceMuted,
+                                                unselectedTextColor = p.onSurface
+                                            ),
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                    }
+                                    NavigationDrawerItem(
+                                        selected = false,
+                                        onClick = {
+                                            scope.launch { drawerState.close() }
+                                            vm.setShowRequirements(true)
+                                        },
+                                        icon = { Icon(Icons.Outlined.Checklist, contentDescription = null) },
+                                        label = { Text("متطلبات التطبيق") },
+                                        colors = NavigationDrawerItemDefaults.colors(
+                                            unselectedIconColor = p.onSurfaceMuted,
+                                            unselectedTextColor = p.onSurface
+                                        ),
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.weight(1f))
+
+                                // Footer Company Branding
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    AmebroCompanyLogo(
+                                        accentColor = p.primary,
+                                        textColor = p.onSurfaceMuted,
+                                        fontSizeSp = 16f
+                                    )
+                                }
+                            }
+                        }
+                        }
+                    }
+                ) {
+                    CompositionLocalProvider(LocalLayoutDirection provides appLayoutDir) {
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val useNavRail = maxWidth >= 700.dp
+
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            if (useNavRail) {
+                                NavigationRail(
+                                    containerColor = p.surface,
+                                    contentColor = p.onSurface,
+                                    modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
+                                ) {
+                                    IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                        Icon(Icons.Rounded.Menu, contentDescription = "فتح القائمة الجانبية", tint = p.primary)
+                                    }
+                                    Spacer(modifier = Modifier.weight(1f))
+                                    navItems.forEach { spec ->
+                                        val selected = state.currentTab == spec.tab
+                                        NavigationRailItem(
+                                            selected = selected,
+                                            onClick = { vm.selectTab(spec.tab) },
+                                            icon = {
+                                                Icon(
+                                                    if (selected) spec.selectedIcon else spec.unselectedIcon,
+                                                    contentDescription = stringResource(spec.labelRes)
+                                                )
+                                            },
+                                            label = { Text(stringResource(spec.labelRes), maxLines = 1) },
+                                            colors = NavigationRailItemDefaults.colors(
+                                                selectedIconColor = p.primary,
+                                                selectedTextColor = p.primary,
+                                                indicatorColor = p.primarySoft,
+                                                unselectedIconColor = p.onSurfaceMuted,
+                                                unselectedTextColor = p.onSurfaceMuted
+                                            )
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+
+                            Scaffold(
+                                modifier = Modifier.weight(1f).fillMaxSize(),
+                                containerColor = p.ground,
+                                contentWindowInsets = WindowInsets.safeDrawing,
+                                snackbarHost = { SnackbarHost(snackbarHostState) },
+                                topBar = {
+                                    // Slim top strip with exposed Dark/Light toggle (right/start) & Side Menu button (left/end matching drawer side)
+                                    if (!useNavRail) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Surface(
+                                                    modifier = Modifier
+                                                        .minimumInteractiveComponentSize()
+                                                        .size(38.dp)
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .clickable(onClick = vm::toggleDarkMode)
+                                                        .testTag("top_theme_toggle"),
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = p.surface,
+                                                    border = BorderStroke(1.dp, p.border)
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        AnimatedContent(
+                                                            targetState = state.settings.isDarkMode,
+                                                            transitionSpec = {
+                                                                (fadeIn(tween(220)) + scaleIn(initialScale = 0.6f)) togetherWith
+                                                                    (fadeOut(tween(150)) + scaleOut(targetScale = 0.6f))
+                                                            },
+                                                            label = "topThemeIcon"
+                                                        ) { dark ->
+                                                            Icon(
+                                                                imageVector = if (dark) Icons.Outlined.WbSunny else Icons.Outlined.Bedtime,
+                                                                contentDescription = stringResource(R.string.cd_theme_toggle),
+                                                                tint = p.primary,
+                                                                modifier = Modifier.size(20.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                AnimatedContent(
+                                                    targetState = navItems.first { it.tab == state.currentTab }.labelRes,
+                                                    transitionSpec = {
+                                                        (fadeIn(tween(220)) + slideInHorizontally { it / 6 }) togetherWith
+                                                            (fadeOut(tween(140)) + slideOutHorizontally { -it / 6 })
+                                                    },
+                                                    label = "topTabTitle"
+                                                ) { resId ->
+                                                    Text(
+                                                        text = stringResource(resId),
+                                                        style = MaterialTheme.typography.titleSmall.copy(
+                                                            color = p.onSurfaceMuted,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                            Surface(
+                                                modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
+                                                    .size(38.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .clickable { scope.launch { drawerState.open() } }
+                                                    .testTag("open_side_drawer_button"),
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = p.surface,
+                                                border = BorderStroke(1.dp, p.border)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Menu,
+                                                        contentDescription = "فتح القائمة الجانبية",
+                                                        tint = p.primary,
+                                                        modifier = Modifier.size(21.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                bottomBar = {
+                                    if (!useNavRail) {
+                                        Surface(color = p.surface) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .windowInsetsPadding(WindowInsets.navigationBars)
+                                            ) {
+                                                HorizontalDivider(color = p.border, thickness = 1.dp)
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    navItems.forEach { spec ->
+                                                        val selected = state.currentTab == spec.tab
+                                                        val tabBg by animateColorAsState(
+                                                            targetValue = if (selected) p.primarySoft else Color.Transparent,
+                                                            animationSpec = tween(220),
+                                                            label = "navBg"
+                                                        )
+                                                        val tabFg by animateColorAsState(
+                                                            targetValue = if (selected) p.primary else p.onSurfaceMuted,
+                                                            animationSpec = tween(220),
+                                                            label = "navFg"
+                                                        )
+                                                        val iconScale by animateFloatAsState(
+                                                            targetValue = if (selected) 1.12f else 1f,
+                                                            animationSpec = StudioMotion.bouncySpring(),
+                                                            label = "navScale"
+                                                        )
+                                                        Column(
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .clip(RoundedCornerShape(10.dp))
+                                                                .background(tabBg)
+                                                                .clickable { vm.selectTab(spec.tab) }
+                                                                .padding(vertical = 7.dp)
+                                                                .testTag("nav_${spec.tab.key}"),
+                                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = if (selected) spec.selectedIcon else spec.unselectedIcon,
+                                                                contentDescription = stringResource(spec.labelRes),
+                                                                tint = tabFg,
+                                                                modifier = Modifier
+                                                                    .size(21.dp)
+                                                                    .graphicsLayer {
+                                                                        scaleX = iconScale
+                                                                        scaleY = iconScale
+                                                                    }
+                                                            )
+                                                            Text(
+                                                                text = stringResource(spec.labelRes),
+                                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                                    color = tabFg,
+                                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                                    fontSize = 10.sp
+                                                                ),
+                                                                maxLines = 1
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            ) { innerPadding ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(innerPadding),
+                                    contentAlignment = Alignment.TopCenter
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .widthIn(max = 760.dp)
+                                    ) {
+                                        AnimatedContent(
+                                            targetState = state.currentTab,
+                                            transitionSpec = {
+                                                val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                                                (fadeIn(tween(240, easing = StudioMotion.EaseOut)) +
+                                                    slideInHorizontally(tween(260, easing = StudioMotion.EaseOut)) { -dir * (it / 10) } +
+                                                    scaleIn(initialScale = 0.985f, animationSpec = tween(260))) togetherWith
+                                                    (fadeOut(tween(140)) +
+                                                        slideOutHorizontally(tween(200)) { dir * (it / 14) })
+                                            },
+                                            label = "mainTabSwitch"
+                                        ) { tab ->
+                                            when (tab) {
+                                            PlannerTab.TASKS -> TasksScreen(
+                                                schedule = state.schedule,
+                                                lectures = state.lectures,
+                                                settings = state.settings,
+                                                activeDayIndex = state.activeDayIndex,
+                                                overdueLectures = state.overdueLectures,
+                                                activeFocusId = state.activeFocusId,
+                                                pomoSecondsLeft = state.pomoSecondsLeft,
+                                                pomoTotalSeconds = state.pomoTotalSeconds,
+                                                pomoRunning = state.pomoRunning,
+                                                onSelectDayIndex = vm::selectDayIndex,
+                                                onJumpToday = vm::jumpToday,
+                                                onToggleKpi = vm::toggleKpiVisible,
+                                                onSwitchMode = vm::switchMode,
+                                                onSetVideoSpeed = vm::setVideoSpeed,
+                                                onToggleStep = vm::toggleStep,
+                                                onToggleAllDone = vm::toggleAllDone,
+                                                onUpdateNote = vm::updateLectureNote,
+                                                onSetConfidence = vm::setLectureConfidence,
+                                                onSelectFocusLecture = vm::selectFocusLecture,
+                                                onTogglePomoRun = vm::togglePomoRun,
+                                                onResetPomo = vm::resetPomo,
+                                                onToggleFloatOrb = vm::toggleFloatOrb,
+                                                onShowRescheduleDialog = { vm.setShowRescheduleDialog(true) },
+                                                onShowInfo = vm::showInfo,
+                                                onEditLecture = vm::openEditLecture,
+                                                onWatchLecture = { lec -> vm.openVideoPlayer(lec.id) },
+                                                onSolveLecture = { lec -> vm.openQuestionsForLecture(lec.id) },
+                                                onPomoCardVisibilityChanged = vm::setPomoCardVisible
+                                            )
+
+                                            PlannerTab.TIMETABLE -> TimetableScreen(
+                                                schedule = state.schedule,
+                                                lectures = state.lectures,
+                                                settings = state.settings,
+                                                activeDayIndex = state.activeDayIndex,
+                                                onOpenDay = vm::openDay,
+                                                onSelectDayIndex = vm::selectDayIndex
+                                            )
+
+                                            PlannerTab.CALENDAR -> CalendarScreen(
+                                                schedule = state.schedule,
+                                                lectures = state.lectures,
+                                                onOpenDay = vm::openDay,
+                                                onShowInfo = vm::showInfo
+                                            )
+
+                                            PlannerTab.QUESTIONS -> QuestionsScreen(
+                                                questions = state.questions,
+                                                lectures = state.lectures,
+                                                schedule = state.schedule,
+                                                mistakes = state.mistakes,
+                                                initialWrongOpen = state.openWrongDrawerOnQuestions,
+                                                initialLectureFilter = state.solveLectureId,
+                                                onLectureQuizPassed = vm::completeMcqStepForLecture,
+                                                onAddMistake = vm::addMistake,
+                                                onToggleMistakeResolved = vm::toggleMistakeResolved,
+                                                onDeleteMistake = vm::deleteMistake
+                                            )
+
+                                            PlannerTab.STATS -> StatsScreen(
+                                                schedule = state.schedule,
+                                                lectures = state.lectures,
+                                                mistakes = state.mistakes,
+                                                settings = state.settings,
+                                                onOpenWrongDrawer = vm::openWrongDrawer,
+                                                onShowInfo = vm::showInfo
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     }
                 }
-            }
-        }
-
-        // Mode switcher pill bar
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = CircleShape,
-            color = p.surface,
-            border = BorderStroke(1.dp, p.border)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                StudyMode.entries.forEach { item ->
-                    val active = item == mode
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .minimumInteractiveComponentSize()
-                            .clip(CircleShape)
-                            .background(if (active) p.modeColor else Color.Transparent)
-                            .clickable { onSelectMode(item) }
-                            .padding(vertical = 8.dp)
-                            .testTag("mode_btn_${item.key}"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = item.labelAr,
-                            color = if (active) p.watchText else p.textSecondary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1
-                        )
-                    }
                 }
-            }
-        }
-    }
-}
 
-private data class NavItemSpec(
-    val tab: PlannerTab,
-    val label: String,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector
-)
-
-private val NAV_ITEMS = listOf(
-    NavItemSpec(PlannerTab.TASKS, "مهام اليوم", Icons.Rounded.TaskAlt, Icons.Outlined.TaskAlt),
-    NavItemSpec(PlannerTab.TIMETABLE, "Timetable", Icons.Rounded.Schedule, Icons.Outlined.Schedule),
-    NavItemSpec(PlannerTab.CALENDAR, "Calendar", Icons.Rounded.CalendarMonth, Icons.Outlined.CalendarMonth),
-    NavItemSpec(PlannerTab.STATS, "الإحصائيات", Icons.Rounded.BarChart, Icons.Outlined.BarChart)
-)
-
-@Composable
-private fun PlannerBottomNavBar(
-    activeTab: PlannerTab,
-    onSelectTab: (PlannerTab) -> Unit
-) {
-    val p = PlannerTheme.palette
-    NavigationBar(
-        containerColor = p.surface.copy(alpha = 0.96f),
-        tonalElevation = 0.dp,
-        windowInsets = WindowInsets.navigationBars
-    ) {
-        NAV_ITEMS.forEach { item ->
-            val selected = item.tab == activeTab
-            NavigationBarItem(
-                selected = selected,
-                onClick = { onSelectTab(item.tab) },
-                icon = {
-                    Icon(
-                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                        contentDescription = item.label,
-                        modifier = Modifier.size(22.dp)
-                    )
-                },
-                label = {
-                    Text(
-                        text = item.label,
-                        fontSize = 11.sp,
-                        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                        maxLines = 1
-                    )
-                },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = p.modeColor,
-                    selectedTextColor = p.modeColor,
-                    unselectedIconColor = p.textSecondary,
-                    unselectedTextColor = p.textSecondary,
-                    indicatorColor = p.modeBg
-                ),
-                modifier = Modifier.testTag("nav_tab_${item.tab.key}")
-            )
-        }
-    }
-}
-
-@Composable
-private fun PlannerNavigationRail(
-    activeTab: PlannerTab,
-    onSelectTab: (PlannerTab) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val p = PlannerTheme.palette
-    NavigationRail(
-        containerColor = p.surface.copy(alpha = 0.96f),
-        modifier = modifier
-    ) {
-        Spacer(modifier = Modifier.height(12.dp))
-        NAV_ITEMS.forEach { item ->
-            val selected = item.tab == activeTab
-            NavigationRailItem(
-                selected = selected,
-                onClick = { onSelectTab(item.tab) },
-                icon = {
-                    Icon(
-                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                        contentDescription = item.label
-                    )
-                },
-                label = {
-                    Text(
-                        text = item.label,
-                        fontSize = 10.sp,
-                        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                        maxLines = 1
-                    )
-                },
-                colors = NavigationRailItemDefaults.colors(
-                    selectedIconColor = p.modeColor,
-                    selectedTextColor = p.modeColor,
-                    unselectedIconColor = p.textSecondary,
-                    unselectedTextColor = p.textSecondary,
-                    indicatorColor = p.modeBg
+                val showOrb = (state.pomoStarted || state.floatOrbVisible) && !state.pomoCardVisible
+                FloatingFocusOrb(
+                    visible = showOrb,
+                    secondsLeft = state.pomoSecondsLeft,
+                    totalSeconds = state.pomoTotalSeconds,
+                    isRunning = state.pomoRunning,
+                    onToggleRun = vm::togglePomoRun,
+                    onDismiss = vm::dismissFloatOrb
                 )
-            )
+            }
+            }
+
+            if (state.showSettings) {
+                SettingsSheet(
+                    settings = state.settings,
+                    hasNotifPermission = hasNotifPermission,
+                    canScheduleExact = vm.scheduler.canScheduleExact(),
+                    onDismiss = { vm.setShowSettings(false) },
+                    onToggleDarkMode = vm::toggleDarkMode,
+                    onToggleSoundMuted = vm::toggleSoundMuted,
+                    onAddLecture = {
+                        vm.setShowSettings(false)
+                        vm.openAddLecture()
+                    },
+                    onSelectThemeStyle = vm::setThemeStyle,
+                    onSelectAccentColor = vm::setAccentColor,
+                    onSaveDates = vm::updateDatesAndHours,
+                    onSaveNotifications = vm::updateNotificationSettings,
+                    onRequestNotifPermission = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            AppIconManager.suppressNextBackgroundSync()
+                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    },
+                    onOpenExactAlarmSettings = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            runCatching {
+                                AppIconManager.suppressNextBackgroundSync()
+                                context.startActivity(
+                                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                        data = Uri.parse("package:${context.packageName}")
+                                    }
+                                )
+                            }
+                        }
+                    },
+                    onTestNotification = {
+                        if (!hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            AppIconManager.suppressNextBackgroundSync()
+                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            NotificationHelper.showTestNotification(
+                                context = context,
+                                accentColorInt = state.settings.accentColor.darkPrimaryHex.toInt()
+                            )
+                            vm.showToast("تم إرسال الإشعار المخصص التجريبي")
+                        }
+                    },
+                    onExportBackup = {
+                        AppIconManager.suppressNextBackgroundSync()
+                        exportLauncher.launch("focus_studio_backup.json")
+                    },
+                    onImportBackup = {
+                        AppIconManager.suppressNextBackgroundSync()
+                        importLauncher.launch(arrayOf("application/json", "*/*"))
+                    },
+                    onRestoreSnapshot = vm::restoreLatestSnapshot,
+                    onOpenRequirements = { vm.setShowRequirements(true) },
+                    onResetAll = { vm.setShowResetConfirm(true) }
+                )
+            }
+
+            if (state.showAddLectureDialog) {
+                AddEditLectureDialog(
+                    editing = state.editingLecture,
+                    onDismiss = vm::closeLectureDialog,
+                    onSave = vm::saveLecture,
+                    onDelete = if (state.editingLecture != null) vm::deleteEditingLecture else null
+                )
+            }
+
+            if (state.showRescheduleDialog) {
+                SmartRescheduleDialog(
+                    overdueLectures = state.overdueLectures,
+                    onDismiss = { vm.setShowRescheduleDialog(false) },
+                    onConfirm = vm::confirmSmartReschedule
+                )
+            }
+
+            if (state.showResetConfirm) {
+                ConfirmResetDialog(
+                    onDismiss = { vm.setShowResetConfirm(false) },
+                    onConfirm = vm::confirmResetAll
+                )
+            }
+
+            state.infoDialog?.let { content ->
+                InfoExplanationDialog(content = content, onDismiss = vm::dismissInfo)
+            }
+
+            val videoLec = state.videoPlayerLectureId?.let { id ->
+                state.lectures.find { it.id == id }
+            }
+            if (videoLec != null) {
+                VideoPlayerModal(
+                    lecture = videoLec,
+                    defaultSpeed = state.settings.videoSpeed,
+                    onDismiss = vm::closeVideoPlayer,
+                    onSaveLocalUri = { uri -> vm.saveLocalVideoUri(videoLec.id, uri) },
+                    onSaveProgress = { lastSec, watchedSecs -> vm.saveVideoProgress(videoLec.id, lastSec, watchedSecs) },
+                    onSaveSplits = { splits -> vm.saveLectureSplits(videoLec.id, splits) },
+                    onMarkVideoDone = { vm.toggleStep(videoLec.id, StepKey.VIDEO) }
+                )
+            }
+
+            AnimatedVisibility(
+                visible = state.showSplash,
+                exit = fadeOut()
+            ) {
+                SplashScreen(
+                    accentColor = p.primary,
+                    onFinished = vm::dismissSplash
+                )
+            }
         }
     }
 }

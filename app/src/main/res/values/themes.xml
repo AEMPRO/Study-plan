@@ -1,8 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <style name="Theme.MyApplication" parent="android:Theme.DeviceDefault.NoActionBar">
-        <item name="android:windowBackground">#FF040D10</item>
-        <item name="android:statusBarColor">#00000000</item>
-        <item name="android:navigationBarColor">#00000000</item>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Theme.MyApplication" parent="android:Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:windowBackground">@drawable/splash_legacy_bg_teal</item>
+        <item name="android:statusBarColor">@color/splash_bg</item>
+        <item name="android:navigationBarColor">@color/splash_bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+
+    <style name="Theme.MyApplication.Teal" parent="Theme.MyApplication">
+        <item name="android:windowBackground">@drawable/splash_legacy_bg_teal</item>
+    </style>
+
+    <style name="Theme.MyApplication.Orange" parent="Theme.MyApplication">
+        <item name="android:windowBackground">@drawable/splash_legacy_bg_orange</item>
+    </style>
+
+    <style name="Theme.MyApplication.Lime" parent="Theme.MyApplication">
+        <item name="android:windowBackground">@drawable/splash_legacy_bg_lime</item>
+    </style>
+
+    <style name="Theme.MyApplication.Blue" parent="Theme.MyApplication">
+        <item name="android:windowBackground">@drawable/splash_legacy_bg_blue</item>
+    </style>
+
+    <style name="Theme.MyApplication.Violet" parent="Theme.MyApplication">
+        <item name="android:windowBackground">@drawable/splash_legacy_bg_violet</item>
+    </style>
+
+    <style name="Theme.MyApplication.DeepPurple" parent="Theme.MyApplication">
+        <item name="android:windowBackground">@drawable/splash_legacy_bg_deep_purple</item>
+    </style>
+
+    <style name="Theme.MyApplication.Pink" parent="Theme.MyApplication">
+        <item name="android:windowBackground">@drawable/splash_legacy_bg_pink</item>
+    </style>
+
+    <style name="Theme.MyApplication.Red" parent="Theme.MyApplication">
+        <item name="android:windowBackground">@drawable/splash_legacy_bg_red</item>
     </style>
 </resources>

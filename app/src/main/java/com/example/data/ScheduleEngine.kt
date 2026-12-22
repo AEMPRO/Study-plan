@@ -12,22 +12,36 @@ object ScheduleEngine {
         var remMins: Int
     )
 
-    fun effectiveHoursFor(lecture: Lecture, compressRatio: Double): Double {
+    /**
+     * Weighted remaining hours matching Focus Studio formula:
+     * compressed = base - (base - floor) * compressRatio
+     * videoAdjusted = compressed * (0.45 / videoSpeed + 0.55)
+     * remaining = videoAdjusted * (1 - doneWeight)
+     */
+    fun effectiveHoursFor(
+        lecture: Lecture,
+        compressRatio: Double,
+        videoSpeed: Double = 1.0
+    ): Double {
         val base = if (lecture.normalHours > 0) lecture.normalHours else lecture.hours
         val floor = if (lecture.minHours > 0) lecture.minHours else max(1.5, ((base * 0.72) * 10).roundToInt() / 10.0)
-        val scaled = (base - (base - floor) * compressRatio) * ((4 - lecture.doneStepsCount) / 4.0)
-        return max(0.0, (scaled * 100.0).roundToInt() / 100.0)
+        val compressed = base - (base - floor) * compressRatio
+        val safeSpeed = videoSpeed.coerceIn(0.75, 3.0)
+        val speedAdjusted = compressed * (StepKey.VIDEO.weight / safeSpeed + (1.0 - StepKey.VIDEO.weight))
+        val remaining = speedAdjusted * (1.0 - lecture.doneWeight)
+        return max(0.0, (remaining * 100.0).roundToInt() / 100.0)
     }
 
     fun remainingHoursFor(lecture: Lecture): Double {
-        val rem = lecture.hours * ((4 - lecture.doneStepsCount) / 4.0)
+        val rem = lecture.hours * (1.0 - lecture.doneWeight)
         return max(0.0, (rem * 100.0).roundToInt() / 100.0)
     }
 
     fun buildSchedule(
         lectures: List<Lecture>,
         settings: PlannerSettings,
-        previousSchedule: List<DaySchedule> = emptyList()
+        previousSchedule: List<DaySchedule> = emptyList(),
+        fromTodayOnly: Boolean = false
     ): List<DaySchedule> {
         val mode = settings.mode
         val startM = if (mode == StudyMode.NORMAL) {
@@ -40,16 +54,40 @@ object ScheduleEngine {
         } else {
             mode.defaultEndMin
         }
-        // Handle end times crossing midnight cleanly (e.g. 23:00 -> 01:00)
         val endM = if (rawEndM <= startM) rawEndM + 1440 else rawEndM
 
-        val dates = DateUtils.dateRange(settings.startDate, settings.examDate)
-        val studyDates = if (dates.size > 1) dates.dropLast(1) else dates
+        val allDates = DateUtils.dateRange(settings.startDate, settings.examDate)
+        val today = DateUtils.todayStr()
+        val lecById = lectures.associateBy { it.id }
+
+        val activeDates = if (fromTodayOnly) {
+            allDates.filter { it >= today }.ifEmpty { listOf(allDates.last()) }
+        } else {
+            allDates
+        }
+        val studyDates = if (activeDates.size > 1) activeDates.dropLast(1) else activeDates
+
+        val pastPreservedSlots = mutableMapOf<String, MutableList<ScheduleSlot>>()
+        val pastPreservedDone = mutableMapOf<String, MutableList<ScheduleSlot>>()
+        if (fromTodayOnly) {
+            previousSchedule.filter { it.date < today && !it.isExamDay }.forEach { day ->
+                val keptActive = day.slots.filter { sl ->
+                    sl.type != SlotType.STUDY || (sl.lectureId?.let { lecById[it]?.isDone } == true)
+                }
+                val keptDone = day.doneSlots.filter { sl ->
+                    sl.type != SlotType.STUDY || (sl.lectureId?.let { lecById[it]?.isDone } == true)
+                }
+                if (keptActive.isNotEmpty() || keptDone.isNotEmpty()) {
+                    pastPreservedSlots[day.date] = keptActive.toMutableList()
+                    pastPreservedDone[day.date] = keptDone.toMutableList()
+                }
+            }
+        }
 
         val pendingItems = lectures
             .filter { !it.isDone }
             .mapNotNull { lec ->
-                val eff = effectiveHoursFor(lec, mode.compressRatio)
+                val eff = effectiveHoursFor(lec, mode.compressRatio, settings.videoSpeed)
                 if (eff <= 0.0) null
                 else MutableQueueItem(
                     seed = LectureSeed(
@@ -64,7 +102,7 @@ object ScheduleEngine {
                         extraLinks = lec.extraLinks
                     ),
                     isRevision = false,
-                    remMins = (eff * 60.0).roundToInt()
+                    remMins = max(30, (eff * 60.0).roundToInt())
                 )
             }
 
@@ -130,10 +168,14 @@ object ScheduleEngine {
             }
         }
 
-        // Preserve completed lecture slots on their original dates just like the HTML planner.
-        val lecById = lectures.associateBy { it.id }
+        // Preserve completed lecture slots on their original dates
         val keptIds = mutableSetOf<String>()
+        if (fromTodayOnly) {
+            pastPreservedSlots.values.flatten().forEach { it.lectureId?.let { id -> keptIds.add(id) } }
+            pastPreservedDone.values.flatten().forEach { it.lectureId?.let { id -> keptIds.add(id) } }
+        }
         previousSchedule.forEach { day ->
+            if (fromTodayOnly && day.date < today) return@forEach
             day.allSlots.forEach { sl ->
                 val lecId = sl.lectureId ?: return@forEach
                 val lec = lecById[lecId] ?: return@forEach
@@ -141,7 +183,7 @@ object ScheduleEngine {
                     val targetDate = if (daysDoneSlots.containsKey(day.date)) day.date else studyDates.firstOrNull()
                     if (targetDate != null && keptIds.add("$lecId@$targetDate")) {
                         keptIds.add(lecId)
-                        val list = daysDoneSlots[targetDate]!!
+                        val list = daysDoneSlots.getOrPut(targetDate) { mutableListOf() }
                         list.add(
                             sl.copy(
                                 id = 0L,
@@ -160,7 +202,7 @@ object ScheduleEngine {
             val firstDate = studyDates.firstOrNull() ?: return@forEach
             val activeFirst = daysSlots[firstDate]?.firstOrNull()?.startMin ?: startM
             val mins = (lec.hours * 60.0).roundToInt()
-            val list = daysDoneSlots[firstDate]!!
+            val list = daysDoneSlots.getOrPut(firstDate) { mutableListOf() }
             list.add(
                 ScheduleSlot(
                     date = firstDate,
@@ -177,17 +219,33 @@ object ScheduleEngine {
             )
         }
 
-        val result = studyDates.map { date ->
-            DaySchedule(
-                date = date,
-                isExamDay = false,
-                slots = daysSlots[date].orEmpty(),
-                doneSlots = daysDoneSlots[date].orEmpty()
-            )
-        }.toMutableList()
+        val result = mutableListOf<DaySchedule>()
+        if (fromTodayOnly) {
+            (pastPreservedSlots.keys + pastPreservedDone.keys).toSortedSet().forEach { d ->
+                result.add(
+                    DaySchedule(
+                        date = d,
+                        isExamDay = false,
+                        slots = pastPreservedSlots[d].orEmpty(),
+                        doneSlots = pastPreservedDone[d].orEmpty()
+                    )
+                )
+            }
+        }
 
-        if (dates.size > 1) {
-            val examDate = dates.last()
+        studyDates.forEach { date ->
+            result.add(
+                DaySchedule(
+                    date = date,
+                    isExamDay = false,
+                    slots = daysSlots[date].orEmpty(),
+                    doneSlots = daysDoneSlots[date].orEmpty()
+                )
+            )
+        }
+
+        if (activeDates.size > 1) {
+            val examDate = activeDates.last()
             result.add(
                 DaySchedule(
                     date = examDate,
@@ -208,6 +266,27 @@ object ScheduleEngine {
         return result
     }
 
+    fun getOverdueLectures(
+        schedule: List<DaySchedule>,
+        lecturesById: Map<String, Lecture>
+    ): List<Lecture> {
+        val today = DateUtils.todayStr()
+        val seen = linkedSetOf<String>()
+        val result = mutableListOf<Lecture>()
+        for (day in schedule) {
+            if (day.date >= today || day.isExamDay) continue
+            for (slot in day.allSlots) {
+                if (slot.type != SlotType.STUDY) continue
+                val id = slot.lectureId ?: continue
+                val lec = lecturesById[id] ?: continue
+                if (!lec.isDone && seen.add(id)) {
+                    result.add(lec)
+                }
+            }
+        }
+        return result
+    }
+
     fun getDayStats(day: DaySchedule?, lecturesById: Map<String, Lecture>): DayStats {
         if (day == null) return DayStats(0, 0, 0, 0, 0)
         val all = day.allSlots
@@ -215,17 +294,17 @@ object ScheduleEngine {
         val mins = all.filter { it.type == SlotType.STUDY || it.type == SlotType.REVISION }.sumOf { it.mins }
         val total = studySlots.size
         if (total == 0) return DayStats(0, 0, 0, mins, 0)
-        var stepsSum = 0
+        var weightSum = 0.0
         var doneCount = 0
         var doneMins = 0
         for (slot in studySlots) {
             val lec = slot.lectureId?.let { lecturesById[it] } ?: continue
-            val dc = lec.doneStepsCount
-            stepsSum += dc
-            doneMins += ((slot.mins * (dc / 4.0))).roundToInt()
+            val w = lec.doneWeight
+            weightSum += w
+            doneMins += (slot.mins * w).roundToInt()
             if (lec.isDone) doneCount++
         }
-        val pct = ((stepsSum / (total * 4.0)) * 100.0).roundToInt()
+        val pct = ((weightSum / total.toDouble()) * 100.0).roundToInt().coerceIn(0, 100)
         return DayStats(total = total, done = doneCount, pct = pct, mins = mins, doneMins = doneMins)
     }
 
@@ -234,6 +313,7 @@ object ScheduleEngine {
         val today = DateUtils.todayStr()
         val exact = schedule.indexOfFirst { it.date == today }
         if (exact >= 0) return exact
-        return 0
+        val next = schedule.indexOfFirst { it.date > today }
+        return if (next >= 0) next else 0
     }
 }

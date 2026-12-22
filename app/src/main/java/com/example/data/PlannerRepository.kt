@@ -1,10 +1,17 @@
 package com.example.data
 
+import android.content.Context
 import com.example.notifications.NotificationScheduler
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
 
 class PlannerRepository(
+    private val context: Context,
     private val dao: PlannerDao,
     private val prefs: PreferencesStore,
     private val scheduler: NotificationScheduler
@@ -15,25 +22,37 @@ class PlannerRepository(
         list.map { it.toDomain() }.groupToDays()
     }
 
+    val mistakesFlow: Flow<List<MistakeItem>> = dao.observeMistakes().map { list ->
+        list.map { it.toDomain() }
+    }
+
     val settingsFlow: Flow<PlannerSettings> = prefs.settingsFlow
 
     suspend fun getSettings(): PlannerSettings = prefs.getSettings()
     suspend fun getLectures(): List<Lecture> = dao.getLecturesSnapshot().map { it.toDomain() }
     suspend fun getSchedule(): List<DaySchedule> = dao.getScheduleSlotsSnapshot().map { it.toDomain() }.groupToDays()
+    suspend fun getMistakes(): List<MistakeItem> = dao.getMistakesSnapshot().map { it.toDomain() }
 
-    private fun seedLectures(): List<Lecture> = DefaultCatalog.LECTURES.mapIndexed { idx, seed ->
-        Lecture(
-            id = seed.id,
-            subject = seed.subject,
-            title = seed.title,
-            hours = seed.hours,
-            normalHours = seed.normalHours,
-            minHours = seed.minHours,
-            pagesRef = seed.pagesRef,
-            link = seed.link,
-            extraLinks = seed.extraLinks,
-            orderIndex = idx
-        )
+    suspend fun loadQuestionsBank(): List<QuestionItem> = withContext(Dispatchers.IO) {
+        AssetCatalogLoader.loadQuestionsFromAssets(context)
+    }
+
+    private fun seedLectures(): List<Lecture> {
+        val seeds = AssetCatalogLoader.loadLecturesFromAssets(context)
+        return seeds.mapIndexed { idx, seed ->
+            Lecture(
+                id = seed.id,
+                subject = seed.subject,
+                title = seed.title,
+                hours = seed.hours,
+                normalHours = seed.normalHours,
+                minHours = seed.minHours,
+                pagesRef = seed.pagesRef,
+                link = seed.link,
+                extraLinks = seed.extraLinks,
+                orderIndex = idx
+            )
+        }
     }
 
     suspend fun ensureInitialized() {
@@ -41,56 +60,36 @@ class PlannerRepository(
         val settings = prefs.getSettings()
         val currentSchedule = dao.getScheduleSlotsSnapshot()
 
+        if (!prefs.hasSeededMistakes()) {
+            val existingMistakes = dao.getMistakesSnapshot()
+            if (existingMistakes.isEmpty()) {
+                dao.upsertMistakes(DefaultCatalog.SEED_MISTAKES.map { it.toEntity() })
+            }
+            prefs.markSeededMistakes()
+        }
+
         if (currentLectures.isEmpty()) {
             val fresh = seedLectures()
             val builtDays = ScheduleEngine.buildSchedule(fresh, settings)
             val flatSlots = builtDays.flatMap { it.allSlots }.map { it.toEntity() }
-            dao.resetAll(fresh.map { it.toEntity() }, flatSlots)
+            dao.resetAll(
+                lectures = fresh.map { it.toEntity() },
+                slots = flatSlots,
+                mistakes = DefaultCatalog.SEED_MISTAKES.map { it.toEntity() }
+            )
             scheduler.rescheduleAll(builtDays, fresh, settings)
             return
         }
 
-        // Sync catalog titles/order if needed while preserving user progress
-        val byId = currentLectures.associateBy { it.id }
-        val expectedIds = DefaultCatalog.LECTURES.map { it.id }
-        val catalogChanged = currentLectures.size != DefaultCatalog.LECTURES.size ||
-            currentLectures.map { it.id } != expectedIds
-
-        val merged = DefaultCatalog.LECTURES.mapIndexed { idx, seed ->
-            val existing = byId[seed.id]
-            if (existing != null) {
-                existing.toDomain().copy(
-                    title = seed.title,
-                    pagesRef = seed.pagesRef,
-                    link = seed.link,
-                    extraLinks = seed.extraLinks,
-                    orderIndex = idx
-                )
-            } else {
-                Lecture(
-                    id = seed.id,
-                    subject = seed.subject,
-                    title = seed.title,
-                    hours = seed.hours,
-                    normalHours = seed.normalHours,
-                    minHours = seed.minHours,
-                    pagesRef = seed.pagesRef,
-                    link = seed.link,
-                    extraLinks = seed.extraLinks,
-                    orderIndex = idx
-                )
-            }
-        }
-
-        if (catalogChanged || currentSchedule.isEmpty()) {
-            dao.upsertLectures(merged.map { it.toEntity() })
-            val prevDays = currentSchedule.map { it.toDomain() }.groupToDays()
-            val rebuilt = ScheduleEngine.buildSchedule(merged, settings, prevDays)
+        if (currentSchedule.isEmpty()) {
+            val domainLectures = currentLectures.map { it.toDomain() }
+            val rebuilt = ScheduleEngine.buildSchedule(domainLectures, settings)
             dao.replaceSchedule(rebuilt.flatMap { it.allSlots }.map { it.toEntity() })
-            scheduler.rescheduleAll(rebuilt, merged, settings)
+            scheduler.rescheduleAll(rebuilt, domainLectures, settings)
         } else {
+            val domainLectures = currentLectures.map { it.toDomain() }
             val days = currentSchedule.map { it.toDomain() }.groupToDays()
-            scheduler.rescheduleAll(days, merged, settings)
+            scheduler.rescheduleAll(days, domainLectures, settings)
         }
     }
 
@@ -116,6 +115,22 @@ class PlannerRepository(
         return Pair(nextVal, isNowDone && !wasDone)
     }
 
+    suspend fun markStepComplete(lectureId: String, step: StepKey): Pair<Boolean, Boolean> {
+        val entity = dao.getLectureById(lectureId) ?: return Pair(false, false)
+        val current = entity.toDomain()
+        if (current.isStepDone(step)) return Pair(false, false)
+        val wasDone = current.isDone
+        val updated = current.withStep(step, true)
+        dao.upsertLecture(updated.toEntity())
+
+        val isNowDone = updated.isDone
+        val settings = prefs.getSettings()
+        val lectures = getLectures()
+        val days = getSchedule()
+        scheduler.rescheduleAll(days, lectures, settings)
+        return Pair(true, isNowDone && !wasDone)
+    }
+
     suspend fun setLectureAllDone(lectureId: String, targetDone: Boolean): Boolean {
         val entity = dao.getLectureById(lectureId) ?: return false
         val current = entity.toDomain()
@@ -139,9 +154,159 @@ class PlannerRepository(
         return true
     }
 
+    suspend fun addOrUpdateLecture(
+        id: String?,
+        subject: Subject,
+        title: String,
+        hours: Double,
+        minHours: Double,
+        pagesRef: String,
+        link: String
+    ) {
+        saveSnapshot()
+        val currentList = getLectures()
+        val safeHours = hours.coerceIn(0.5, 20.0)
+        val safeMin = minHours.coerceIn(0.5, safeHours)
+        if (id.isNullOrBlank()) {
+            val newId = "${subject.key.take(3).lowercase()}-${UUID.randomUUID().toString().take(6)}"
+            val lecture = Lecture(
+                id = newId,
+                subject = subject,
+                title = title.trim(),
+                hours = safeHours,
+                normalHours = safeHours,
+                minHours = safeMin,
+                pagesRef = pagesRef.trim(),
+                link = link.trim(),
+                extraLinks = emptyList(),
+                orderIndex = (currentList.maxOfOrNull { it.orderIndex } ?: -1) + 1
+            )
+            dao.upsertLecture(lecture.toEntity())
+        } else {
+            val existing = dao.getLectureById(id)?.toDomain() ?: return
+            dao.upsertLecture(
+                existing.copy(
+                    subject = subject,
+                    title = title.trim(),
+                    hours = safeHours,
+                    normalHours = safeHours,
+                    minHours = safeMin,
+                    pagesRef = pagesRef.trim(),
+                    link = link.trim()
+                ).toEntity()
+            )
+        }
+        rebuildWithCurrentState()
+    }
+
+    suspend fun deleteLecture(id: String) {
+        saveSnapshot()
+        dao.deleteLectureById(id)
+        rebuildWithCurrentState()
+    }
+
+    suspend fun updateLectureNote(lectureId: String, note: String) {
+        val existing = dao.getLectureById(lectureId)?.toDomain() ?: return
+        dao.upsertLecture(existing.copy(note = note).toEntity())
+    }
+
+    suspend fun setLectureConfidence(lectureId: String, stars: Int) {
+        val existing = dao.getLectureById(lectureId)?.toDomain() ?: return
+        val next = if (existing.confidence == stars) 0 else stars.coerceIn(0, 5)
+        dao.upsertLecture(existing.copy(confidence = next).toEntity())
+    }
+
+    suspend fun addPomodoroMinutes(lectureId: String, addMins: Int) {
+        if (addMins <= 0) return
+        val existing = dao.getLectureById(lectureId)?.toDomain() ?: return
+        dao.upsertLecture(existing.copy(actualMins = existing.actualMins + addMins).toEntity())
+    }
+
+    suspend fun saveVideoProgress(lectureId: String, lastSec: Int, watchedSecs: Int) {
+        val existing = dao.getLectureById(lectureId)?.toDomain() ?: return
+        dao.upsertLecture(
+            existing.copy(
+                videoLastSec = lastSec.coerceAtLeast(0),
+                watchedSecs = maxOf(existing.watchedSecs, watchedSecs.coerceAtLeast(0))
+            ).toEntity()
+        )
+    }
+
+    suspend fun saveLocalVideoUri(lectureId: String, uriString: String) {
+        val existing = dao.getLectureById(lectureId)?.toDomain() ?: return
+        dao.upsertLecture(existing.copy(localVideoUri = uriString).toEntity())
+    }
+
+    suspend fun saveLectureSplits(lectureId: String, splits: List<LectureSplit>) {
+        val existing = dao.getLectureById(lectureId)?.toDomain() ?: return
+        dao.upsertLecture(existing.copy(splits = splits).toEntity())
+    }
+
+    suspend fun addMistake(
+        subject: Subject,
+        lectureId: String?,
+        source: String,
+        reason: String,
+        text: String
+    ) {
+        if (text.isBlank()) return
+        val item = MistakeItem(
+            id = "m-${UUID.randomUUID().toString().take(8)}",
+            subject = subject,
+            lectureId = lectureId,
+            source = source,
+            reason = reason.ifBlank { "نسيان" },
+            text = text.trim(),
+            resolved = false,
+            createdAt = System.currentTimeMillis()
+        )
+        dao.upsertMistake(item.toEntity())
+    }
+
+    suspend fun toggleMistakeResolved(id: String) {
+        val list = dao.getMistakesSnapshot()
+        val found = list.find { it.id == id } ?: return
+        dao.upsertMistake(found.copy(resolved = !found.resolved))
+    }
+
+    suspend fun deleteMistake(id: String) {
+        dao.deleteMistakeById(id)
+    }
+
     suspend fun switchMode(mode: StudyMode) {
         prefs.update { it.copy(mode = mode) }
         rebuildWithCurrentState()
+    }
+
+    suspend fun setThemeStyle(style: AppThemeStyle) {
+        prefs.update { it.copy(themeStyle = style) }
+        rescheduleNotificationsNow()
+    }
+
+    suspend fun setAccentColor(accent: AccentColorOption) {
+        prefs.update { it.copy(accentColor = accent) }
+        rescheduleNotificationsNow()
+    }
+
+    suspend fun toggleDarkMode() {
+        prefs.update { it.copy(isDarkMode = !it.isDarkMode) }
+    }
+
+    suspend fun setVideoSpeed(speed: Double) {
+        prefs.update { it.copy(videoSpeed = speed) }
+        rebuildWithCurrentState()
+    }
+
+    suspend fun toggleKpiVisible() {
+        prefs.update { it.copy(kpiVisible = !it.kpiVisible) }
+    }
+
+    suspend fun toggleRequirement(reqId: String) {
+        prefs.update { current ->
+            val next = current.reqChecks.toMutableSet()
+            if (!next.add(reqId)) next.remove(reqId)
+            current.copy(reqChecksCsv = next.joinToString(","))
+        }
     }
 
     suspend fun updateDatesAndHours(
@@ -184,8 +349,23 @@ class PlannerRepository(
                 morningSummaryMinute = morningSummaryMinute
             )
         }
+        rescheduleNotificationsNow()
+    }
+
+    suspend fun smartRescheduleFromToday(): List<DaySchedule> {
+        saveSnapshot()
         val settings = prefs.getSettings()
-        scheduler.rescheduleAll(getSchedule(), getLectures(), settings)
+        val lectures = getLectures()
+        val prevDays = getSchedule()
+        val rebuilt = ScheduleEngine.buildSchedule(
+            lectures = lectures,
+            settings = settings,
+            previousSchedule = prevDays,
+            fromTodayOnly = true
+        )
+        dao.replaceSchedule(rebuilt.flatMap { it.allSlots }.map { it.toEntity() })
+        scheduler.rescheduleAll(rebuilt, lectures, settings)
+        return rebuilt
     }
 
     suspend fun rescheduleNotificationsNow() {
@@ -202,12 +382,200 @@ class PlannerRepository(
         return rebuilt
     }
 
+    suspend fun saveSnapshot() {
+        prefs.saveSnapshotJson(exportBackupJson())
+    }
+
+    suspend fun restoreLatestSnapshot(): Boolean {
+        val json = prefs.getSnapshotJson() ?: return false
+        return importBackupJson(json)
+    }
+
+    suspend fun exportBackupJson(): String {
+        val settings = prefs.getSettings()
+        val lectures = getLectures()
+        val mistakes = getMistakes()
+        val root = JSONObject()
+        root.put("version", 2)
+        root.put(
+            "settings",
+            JSONObject().apply {
+                put("mode", settings.mode.key)
+                put("isDarkMode", settings.isDarkMode)
+                put("themeStyle", settings.themeStyle.key)
+                put("accentColor", settings.accentColor.key)
+                put("videoSpeed", settings.videoSpeed)
+                put("kpiVisible", settings.kpiVisible)
+                put("reqChecksCsv", settings.reqChecksCsv)
+                put("startDate", settings.startDate)
+                put("examDate", settings.examDate)
+                put("normalStart", settings.normalStart)
+                put("normalEnd", settings.normalEnd)
+                put("soundMuted", settings.soundMuted)
+                put("notificationsEnabled", settings.notificationsEnabled)
+                put("leadTimeMinutes", settings.leadTimeMinutes)
+                put("alsoAlertAtStart", settings.alsoAlertAtStart)
+                put("morningSummaryEnabled", settings.morningSummaryEnabled)
+                put("morningSummaryHour", settings.morningSummaryHour)
+                put("morningSummaryMinute", settings.morningSummaryMinute)
+            }
+        )
+        val lecArr = JSONArray()
+        lectures.forEach { lec ->
+            lecArr.put(
+                JSONObject().apply {
+                    put("id", lec.id)
+                    put("subject", lec.subject.key)
+                    put("title", lec.title)
+                    put("hours", lec.hours)
+                    put("normalHours", lec.normalHours)
+                    put("minHours", lec.minHours)
+                    put("pagesRef", lec.pagesRef)
+                    put("link", lec.link)
+                    put("extraLinks", JSONArray(lec.extraLinks))
+                    put("videoDone", lec.videoDone)
+                    put("summaryDone", lec.summaryDone)
+                    put("bookDone", lec.bookDone)
+                    put("mcqDone", lec.mcqDone)
+                    put("orderIndex", lec.orderIndex)
+                    put("note", lec.note)
+                    put("confidence", lec.confidence)
+                    put("actualMins", lec.actualMins)
+                    put("videoLastSec", lec.videoLastSec)
+                    put("watchedSecs", lec.watchedSecs)
+                }
+            )
+        }
+        root.put("lectures", lecArr)
+        val mArr = JSONArray()
+        mistakes.forEach { m ->
+            mArr.put(
+                JSONObject().apply {
+                    put("id", m.id)
+                    put("subject", m.subject.key)
+                    put("lectureId", m.lectureId ?: "")
+                    put("source", m.source)
+                    put("reason", m.reason)
+                    put("text", m.text)
+                    put("resolved", m.resolved)
+                    put("createdAt", m.createdAt)
+                }
+            )
+        }
+        root.put("mistakes", mArr)
+        return root.toString(2)
+    }
+
+    suspend fun importBackupJson(raw: String): Boolean = try {
+        val root = JSONObject(raw)
+        val sObj = root.optJSONObject("settings")
+        if (sObj != null) {
+            prefs.update { cur ->
+                cur.copy(
+                    mode = StudyMode.fromKey(sObj.optString("mode", cur.mode.key)),
+                    isDarkMode = sObj.optBoolean("isDarkMode", cur.isDarkMode),
+                    themeStyle = AppThemeStyle.fromKey(sObj.optString("themeStyle", cur.themeStyle.key)),
+                    accentColor = AccentColorOption.fromKey(sObj.optString("accentColor", cur.accentColor.key)),
+                    videoSpeed = sObj.optDouble("videoSpeed", cur.videoSpeed),
+                    kpiVisible = sObj.optBoolean("kpiVisible", cur.kpiVisible),
+                    reqChecksCsv = sObj.optString("reqChecksCsv", cur.reqChecksCsv),
+                    startDate = sObj.optString("startDate", cur.startDate),
+                    examDate = sObj.optString("examDate", cur.examDate),
+                    normalStart = sObj.optString("normalStart", cur.normalStart),
+                    normalEnd = sObj.optString("normalEnd", cur.normalEnd),
+                    soundMuted = sObj.optBoolean("soundMuted", cur.soundMuted),
+                    notificationsEnabled = sObj.optBoolean("notificationsEnabled", cur.notificationsEnabled),
+                    leadTimeMinutes = sObj.optInt("leadTimeMinutes", cur.leadTimeMinutes),
+                    alsoAlertAtStart = sObj.optBoolean("alsoAlertAtStart", cur.alsoAlertAtStart),
+                    morningSummaryEnabled = sObj.optBoolean("morningSummaryEnabled", cur.morningSummaryEnabled),
+                    morningSummaryHour = sObj.optInt("morningSummaryHour", cur.morningSummaryHour),
+                    morningSummaryMinute = sObj.optInt("morningSummaryMinute", cur.morningSummaryMinute)
+                )
+            }
+        }
+        val lectures = mutableListOf<Lecture>()
+        val lecArr = root.optJSONArray("lectures")
+        if (lecArr != null) {
+            for (i in 0 until lecArr.length()) {
+                val o = lecArr.optJSONObject(i) ?: continue
+                val extra = mutableListOf<String>()
+                val exArr = o.optJSONArray("extraLinks")
+                if (exArr != null) {
+                    for (j in 0 until exArr.length()) {
+                        val u = exArr.optString(j)
+                        if (u.isNotBlank()) extra.add(u)
+                    }
+                }
+                lectures.add(
+                    Lecture(
+                        id = o.optString("id"),
+                        subject = Subject.fromKey(o.optString("subject")),
+                        title = o.optString("title"),
+                        hours = o.optDouble("hours", 4.0),
+                        normalHours = o.optDouble("normalHours", 4.0),
+                        minHours = o.optDouble("minHours", 2.5),
+                        pagesRef = o.optString("pagesRef"),
+                        link = o.optString("link"),
+                        extraLinks = extra,
+                        videoDone = o.optBoolean("videoDone"),
+                        summaryDone = o.optBoolean("summaryDone"),
+                        bookDone = o.optBoolean("bookDone"),
+                        mcqDone = o.optBoolean("mcqDone"),
+                        orderIndex = o.optInt("orderIndex", i),
+                        note = o.optString("note"),
+                        confidence = o.optInt("confidence"),
+                        actualMins = o.optInt("actualMins"),
+                        videoLastSec = o.optInt("videoLastSec"),
+                        watchedSecs = o.optInt("watchedSecs")
+                    )
+                )
+            }
+        }
+        val mistakes = mutableListOf<MistakeItem>()
+        val mArr = root.optJSONArray("mistakes")
+        if (mArr != null) {
+            for (i in 0 until mArr.length()) {
+                val o = mArr.optJSONObject(i) ?: continue
+                mistakes.add(
+                    MistakeItem(
+                        id = o.optString("id", "m-$i"),
+                        subject = Subject.fromKey(o.optString("subject")),
+                        lectureId = o.optString("lectureId").ifBlank { null },
+                        source = o.optString("source", "MCQ"),
+                        reason = o.optString("reason", "نسيان"),
+                        text = o.optString("text"),
+                        resolved = o.optBoolean("resolved"),
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                    )
+                )
+            }
+        }
+        if (lectures.isNotEmpty()) {
+            val settings = prefs.getSettings()
+            val built = ScheduleEngine.buildSchedule(lectures, settings)
+            dao.resetAll(
+                lectures = lectures.map { it.toEntity() },
+                slots = built.flatMap { it.allSlots }.map { it.toEntity() },
+                mistakes = mistakes.map { it.toEntity() }
+            )
+            scheduler.rescheduleAll(built, lectures, settings)
+        }
+        true
+    } catch (_: Exception) {
+        false
+    }
+
     suspend fun resetAll() {
+        saveSnapshot()
         val defaults = PlannerSettings()
         prefs.update { defaults }
         val fresh = seedLectures()
         val rebuilt = ScheduleEngine.buildSchedule(fresh, defaults)
-        dao.resetAll(fresh.map { it.toEntity() }, rebuilt.flatMap { it.allSlots }.map { it.toEntity() })
+        dao.resetAll(
+            lectures = fresh.map { it.toEntity() },
+            slots = rebuilt.flatMap { it.allSlots }.map { it.toEntity() },
+            mistakes = DefaultCatalog.SEED_MISTAKES.map { it.toEntity() }
+        )
         scheduler.rescheduleAll(rebuilt, fresh, defaults)
     }
 }

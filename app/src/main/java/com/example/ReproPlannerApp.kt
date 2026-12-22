@@ -20,6 +20,8 @@ class ReproPlannerApp : Application() {
         val db = AppDatabase.getInstance(this)
         val prefs = PreferencesStore(this)
         notificationScheduler = NotificationScheduler(this)
-        repository = PlannerRepository(db.plannerDao(), prefs, notificationScheduler)
+        repository = PlannerRepository(this, db.plannerDao(), prefs, notificationScheduler)
+        val cached = com.example.ui.theme.SplashThemeCache.readSettings(this)
+        com.example.ui.theme.AppIconManager.applyNightMode(this, cached.isDarkMode)
     }
 }

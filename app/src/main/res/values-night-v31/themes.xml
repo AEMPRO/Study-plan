@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.MyApplication" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/splash_bg</item>
+        <item name="android:statusBarColor">@color/splash_bg</item>
+        <item name="android:navigationBarColor">@color/splash_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_bg</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo_teal</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_bg</item>
+        <item name="android:windowSplashScreenBrandingImage">@drawable/ic_splash_branding_teal</item>
+        <item name="android:windowSplashScreenAnimationDuration">0</item>
+    </style>
+
+    <style name="Theme.MyApplication.Teal" parent="Theme.MyApplication" />
+
+    <style name="Theme.MyApplication.Orange" parent="Theme.MyApplication">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo_orange</item>
+        <item name="android:windowSplashScreenBrandingImage">@drawable/ic_splash_branding_orange</item>
+    </style>
+
+    <style name="Theme.MyApplication.Lime" parent="Theme.MyApplication">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo_lime</item>
+        <item name="android:windowSplashScreenBrandingImage">@drawable/ic_splash_branding_lime</item>
+    </style>
+
+    <style name="Theme.MyApplication.Blue" parent="Theme.MyApplication">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo_blue</item>
+        <item name="android:windowSplashScreenBrandingImage">@drawable/ic_splash_branding_blue</item>
+    </style>
+
+    <style name="Theme.MyApplication.Violet" parent="Theme.MyApplication">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo_violet</item>
+        <item name="android:windowSplashScreenBrandingImage">@drawable/ic_splash_branding_violet</item>
+    </style>
+
+    <style name="Theme.MyApplication.DeepPurple" parent="Theme.MyApplication">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo_deep_purple</item>
+        <item name="android:windowSplashScreenBrandingImage">@drawable/ic_splash_branding_deep_purple</item>
+    </style>
+
+    <style name="Theme.MyApplication.Pink" parent="Theme.MyApplication">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo_pink</item>
+        <item name="android:windowSplashScreenBrandingImage">@drawable/ic_splash_branding_pink</item>
+    </style>
+
+    <style name="Theme.MyApplication.Red" parent="Theme.MyApplication">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo_red</item>
+        <item name="android:windowSplashScreenBrandingImage">@drawable/ic_splash_branding_red</item>
+    </style>
+</resources>

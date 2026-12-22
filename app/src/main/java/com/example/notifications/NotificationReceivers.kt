@@ -22,8 +22,8 @@ class LectureAlarmReceiver : BroadcastReceiver() {
         val isRevision = intent.getBooleanExtra(NotificationHelper.EXTRA_IS_REVISION, false)
         val leadMins = intent.getIntExtra(NotificationHelper.EXTRA_LEAD_MINS, 10)
         val isSnoozed = intent.getBooleanExtra(NotificationHelper.EXTRA_IS_SNOOZED, false)
+        val accentInt = intent.getIntExtra(NotificationHelper.EXTRA_ACCENT_COLOR, 0xFF34D399.toInt())
 
-        // If this is a study lecture alarm, verify it wasn't completed in the meantime.
         if (!isRevision && lectureId != null && !isSnoozed) {
             val pendingResult = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
@@ -42,7 +42,8 @@ class LectureAlarmReceiver : BroadcastReceiver() {
                             videoLink = videoLink,
                             isRevision = false,
                             leadMins = leadMins,
-                            isSnoozed = false
+                            isSnoozed = false,
+                            accentColorInt = accentInt
                         )
                     }
                 } finally {
@@ -61,7 +62,8 @@ class LectureAlarmReceiver : BroadcastReceiver() {
                 videoLink = videoLink,
                 isRevision = isRevision,
                 leadMins = leadMins,
-                isSnoozed = isSnoozed
+                isSnoozed = isSnoozed,
+                accentColorInt = accentInt
             )
         }
     }
@@ -77,6 +79,7 @@ class MorningSummaryReceiver : BroadcastReceiver() {
                 val settings = repo.getSettings()
                 if (!settings.morningSummaryEnabled) return@launch
 
+                val accentInt = settings.accentColor.darkPrimaryHex.toInt()
                 val schedule = repo.getSchedule()
                 val lecturesById = repo.getLectures().associateBy { it.id }
                 val today = DateUtils.todayStr()
@@ -86,9 +89,10 @@ class MorningSummaryReceiver : BroadcastReceiver() {
                     if (day.isExamDay) {
                         NotificationHelper.showMorningSummaryNotification(
                             context = context,
-                            title = "صباح الخير • يوم الامتحان 🎓",
+                            title = "صباح الخير • يوم الامتحان",
                             body = "بالتوفيق في امتحان موديول Reproductive اليوم!",
-                            bigText = "بالتوفيق في امتحان موديول Reproductive اليوم! راجع هدوءك وتوكل على الله."
+                            bigText = "بالتوفيق في امتحان موديول Reproductive اليوم! راجع هدوءك وتوكل على الله.",
+                            accentColorInt = accentInt
                         )
                     } else {
                         val activeItems = day.slots.filter { sl ->
@@ -112,16 +116,17 @@ class MorningSummaryReceiver : BroadcastReceiver() {
                                 context = context,
                                 title = "خطة مذاكرة اليوم • Reproductive",
                                 body = summaryLine,
-                                bigText = details
+                                bigText = details,
+                                accentColorInt = accentInt
                             )
                         }
                     }
                 }
 
-                // Re-arm for tomorrow morning
                 app.notificationScheduler.scheduleNextMorningSummary(
                     settings.morningSummaryHour,
-                    settings.morningSummaryMinute
+                    settings.morningSummaryMinute,
+                    accentInt
                 )
             } finally {
                 pendingResult.finish()
@@ -162,6 +167,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
                     durationLabel = intent.getStringExtra(NotificationHelper.EXTRA_DURATION_LABEL).orEmpty(),
                     videoLink = intent.getStringExtra(NotificationHelper.EXTRA_VIDEO_LINK).orEmpty(),
                     isRevision = intent.getBooleanExtra(NotificationHelper.EXTRA_IS_REVISION, false),
+                    accentColorInt = intent.getIntExtra(NotificationHelper.EXTRA_ACCENT_COLOR, 0xFF34D399.toInt()),
                     snoozeMinutes = 10
                 )
             }

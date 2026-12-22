@@ -12,6 +12,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
+import org.json.JSONArray
+import org.json.JSONObject
 
 @Entity(tableName = "lectures")
 data class LectureEntity(
@@ -28,7 +30,14 @@ data class LectureEntity(
     val summaryDone: Boolean,
     val bookDone: Boolean,
     val mcqDone: Boolean,
-    val orderIndex: Int
+    val orderIndex: Int,
+    val note: String = "",
+    val confidence: Int = 0,
+    val actualMins: Int = 0,
+    val videoLastSec: Int = 0,
+    val watchedSecs: Int = 0,
+    val localVideoUri: String = "",
+    val splitsJson: String = "[]"
 )
 
 @Entity(tableName = "schedule_slots")
@@ -45,6 +54,18 @@ data class ScheduleSlotEntity(
     val isArchivedDone: Boolean,
     val isExamDaySlot: Boolean,
     val orderIndex: Int
+)
+
+@Entity(tableName = "mistakes")
+data class MistakeEntity(
+    @PrimaryKey val id: String,
+    val subjectKey: String,
+    val lectureId: String?,
+    val source: String,
+    val reason: String,
+    val text: String,
+    val resolved: Boolean,
+    val createdAt: Long
 )
 
 @Dao
@@ -64,6 +85,9 @@ interface PlannerDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertLecture(item: LectureEntity)
 
+    @Query("DELETE FROM lectures WHERE id = :id")
+    suspend fun deleteLectureById(id: String)
+
     @Query("DELETE FROM lectures")
     suspend fun clearLectures()
 
@@ -79,6 +103,24 @@ interface PlannerDao {
     @Query("DELETE FROM schedule_slots")
     suspend fun clearScheduleSlots()
 
+    @Query("SELECT * FROM mistakes ORDER BY resolved ASC, createdAt DESC")
+    fun observeMistakes(): Flow<List<MistakeEntity>>
+
+    @Query("SELECT * FROM mistakes ORDER BY resolved ASC, createdAt DESC")
+    suspend fun getMistakesSnapshot(): List<MistakeEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMistake(item: MistakeEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMistakes(items: List<MistakeEntity>)
+
+    @Query("DELETE FROM mistakes WHERE id = :id")
+    suspend fun deleteMistakeById(id: String)
+
+    @Query("DELETE FROM mistakes")
+    suspend fun clearMistakes()
+
     @Transaction
     suspend fun replaceSchedule(slots: List<ScheduleSlotEntity>) {
         clearScheduleSlots()
@@ -88,19 +130,23 @@ interface PlannerDao {
     }
 
     @Transaction
-    suspend fun resetAll(lectures: List<LectureEntity>, slots: List<ScheduleSlotEntity>) {
+    suspend fun resetAll(
+        lectures: List<LectureEntity>,
+        slots: List<ScheduleSlotEntity>,
+        mistakes: List<MistakeEntity>
+    ) {
         clearLectures()
         clearScheduleSlots()
+        clearMistakes()
         upsertLectures(lectures)
-        if (slots.isNotEmpty()) {
-            insertScheduleSlots(slots)
-        }
+        if (slots.isNotEmpty()) insertScheduleSlots(slots)
+        if (mistakes.isNotEmpty()) upsertMistakes(mistakes)
     }
 }
 
 @Database(
-    entities = [LectureEntity::class, ScheduleSlotEntity::class],
-    version = 1,
+    entities = [LectureEntity::class, ScheduleSlotEntity::class, MistakeEntity::class],
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -116,12 +162,52 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "repro_planner_db"
-                ).build().also { INSTANCE = it }
+                )
+                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .build()
+                    .also { INSTANCE = it }
             }
     }
 }
 
 private const val LINK_SEPARATOR = "|||"
+
+private fun encodeSplits(splits: List<LectureSplit>): String {
+    val arr = JSONArray()
+    splits.forEach { sp ->
+        arr.put(
+            JSONObject().apply {
+                put("id", sp.id)
+                put("label", sp.label)
+                put("startSec", sp.startSec)
+                put("endSec", sp.endSec)
+            }
+        )
+    }
+    return arr.toString()
+}
+
+private fun decodeSplits(raw: String): List<LectureSplit> {
+    if (raw.isBlank() || raw == "[]") return emptyList()
+    return try {
+        val arr = JSONArray(raw)
+        val out = mutableListOf<LectureSplit>()
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            out.add(
+                LectureSplit(
+                    id = obj.optString("id", "sp-$i"),
+                    label = obj.optString("label", "جزء ${i + 1}"),
+                    startSec = obj.optInt("startSec", 0),
+                    endSec = obj.optInt("endSec", 0)
+                )
+            )
+        }
+        out
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
 
 fun LectureEntity.toDomain(): Lecture = Lecture(
     id = id,
@@ -137,7 +223,14 @@ fun LectureEntity.toDomain(): Lecture = Lecture(
     summaryDone = summaryDone,
     bookDone = bookDone,
     mcqDone = mcqDone,
-    orderIndex = orderIndex
+    orderIndex = orderIndex,
+    note = note,
+    confidence = confidence,
+    actualMins = actualMins,
+    videoLastSec = videoLastSec,
+    watchedSecs = watchedSecs,
+    localVideoUri = localVideoUri,
+    splits = decodeSplits(splitsJson)
 )
 
 fun Lecture.toEntity(): LectureEntity = LectureEntity(
@@ -154,7 +247,36 @@ fun Lecture.toEntity(): LectureEntity = LectureEntity(
     summaryDone = summaryDone,
     bookDone = bookDone,
     mcqDone = mcqDone,
-    orderIndex = orderIndex
+    orderIndex = orderIndex,
+    note = note,
+    confidence = confidence,
+    actualMins = actualMins,
+    videoLastSec = videoLastSec,
+    watchedSecs = watchedSecs,
+    localVideoUri = localVideoUri,
+    splitsJson = encodeSplits(splits)
+)
+
+fun MistakeEntity.toDomain(): MistakeItem = MistakeItem(
+    id = id,
+    subject = Subject.fromKey(subjectKey),
+    lectureId = lectureId,
+    source = source,
+    reason = reason,
+    text = text,
+    resolved = resolved,
+    createdAt = createdAt
+)
+
+fun MistakeItem.toEntity(): MistakeEntity = MistakeEntity(
+    id = id,
+    subjectKey = subject.key,
+    lectureId = lectureId,
+    source = source,
+    reason = reason,
+    text = text,
+    resolved = resolved,
+    createdAt = createdAt
 )
 
 fun ScheduleSlotEntity.toDomain(): ScheduleSlot = ScheduleSlot(

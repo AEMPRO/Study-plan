@@ -4,6 +4,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <queries>
         <intent>
@@ -25,10 +26,127 @@
 
         <activity
             android:name=".MainActivity"
+            android:configChanges="uiMode"
             android:exported="true"
             android:label="@string/app_name"
             android:launchMode="singleTop"
-            android:theme="@style/Theme.MyApplication">
+            android:theme="@style/Theme.MyApplication" />
+
+        <!-- Dynamic launcher activities tinted to each of the 8 accent colors (each carries its own Screen 1 splash theme) -->
+        <activity
+            android:name=".LauncherTealActivity"
+            android:configChanges="uiMode"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_teal"
+            android:noHistory="true"
+            android:roundIcon="@mipmap/ic_launcher_teal_round"
+            android:theme="@style/Theme.MyApplication.Teal">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".LauncherOrangeActivity"
+            android:configChanges="uiMode"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_orange"
+            android:noHistory="true"
+            android:roundIcon="@mipmap/ic_launcher_orange_round"
+            android:theme="@style/Theme.MyApplication.Orange">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".LauncherLimeActivity"
+            android:configChanges="uiMode"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_lime"
+            android:noHistory="true"
+            android:roundIcon="@mipmap/ic_launcher_lime_round"
+            android:theme="@style/Theme.MyApplication.Lime">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".LauncherBlueActivity"
+            android:configChanges="uiMode"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_blue"
+            android:noHistory="true"
+            android:roundIcon="@mipmap/ic_launcher_blue_round"
+            android:theme="@style/Theme.MyApplication.Blue">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".LauncherVioletActivity"
+            android:configChanges="uiMode"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_violet"
+            android:noHistory="true"
+            android:roundIcon="@mipmap/ic_launcher_violet_round"
+            android:theme="@style/Theme.MyApplication.Violet">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".LauncherDeepPurpleActivity"
+            android:configChanges="uiMode"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_deep_purple"
+            android:noHistory="true"
+            android:roundIcon="@mipmap/ic_launcher_deep_purple_round"
+            android:theme="@style/Theme.MyApplication.DeepPurple">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".LauncherPinkActivity"
+            android:configChanges="uiMode"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_pink"
+            android:noHistory="true"
+            android:roundIcon="@mipmap/ic_launcher_pink_round"
+            android:theme="@style/Theme.MyApplication.Pink">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".LauncherRedActivity"
+            android:configChanges="uiMode"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_red"
+            android:noHistory="true"
+            android:roundIcon="@mipmap/ic_launcher_red_round"
+            android:theme="@style/Theme.MyApplication.Red">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

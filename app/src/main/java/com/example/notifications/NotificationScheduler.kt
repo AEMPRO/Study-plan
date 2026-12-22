@@ -40,6 +40,7 @@ class NotificationScheduler(private val context: Context) {
         val now = System.currentTimeMillis()
         val registeredIds = mutableSetOf<String>()
         val lecById = lectures.associateBy { it.id }
+        val accentInt = settings.accentColor.darkPrimaryHex.toInt()
 
         if (settings.notificationsEnabled) {
             val leadOffsets = buildList {
@@ -53,14 +54,13 @@ class NotificationScheduler(private val context: Context) {
             for (day in schedule) {
                 if (day.isExamDay) continue
                 for (slot in day.slots) {
-                    // Only schedule study lectures and revision sessions (skip breaks and exams!)
                     if (slot.type != SlotType.STUDY && slot.type != SlotType.REVISION) continue
                     val startMin = slot.startMin ?: continue
                     val lecture = slot.lectureId?.let { lecById[it] }
                     if (slot.type == SlotType.STUDY && lecture?.isDone == true) continue
 
                     val isRevision = slot.type == SlotType.REVISION
-                    val subjectLabel = slot.subject?.label ?: if (isRevision) "مراجعة" else "دراسة"
+                    val subjectLabel = slot.subject?.label ?: if (isRevision) "Revision" else "Study"
                     val startLabel = DateUtils.fmtMin(startMin)
                     val durationLabel = DateUtils.fmtDuration(slot.mins)
                     val videoLink = lecture?.link.orEmpty()
@@ -82,6 +82,7 @@ class NotificationScheduler(private val context: Context) {
                             putExtra(NotificationHelper.EXTRA_IS_REVISION, isRevision)
                             putExtra(NotificationHelper.EXTRA_LEAD_MINS, lead)
                             putExtra(NotificationHelper.EXTRA_IS_SNOOZED, false)
+                            putExtra(NotificationHelper.EXTRA_ACCENT_COLOR, accentInt)
                         }
                         val pi = PendingIntent.getBroadcast(
                             context,
@@ -98,14 +99,18 @@ class NotificationScheduler(private val context: Context) {
         }
 
         if (settings.morningSummaryEnabled) {
-            scheduleNextMorningSummary(settings.morningSummaryHour, settings.morningSummaryMinute)
+            scheduleNextMorningSummary(settings.morningSummaryHour, settings.morningSummaryMinute, accentInt)
             registeredIds.add("M:$MORNING_REQUEST_CODE")
         }
 
         registryPrefs.edit().putStringSet(KEY_IDS, registeredIds).apply()
     }
 
-    fun scheduleNextMorningSummary(hour: Int, minute: Int) {
+    fun scheduleNextMorningSummary(
+        hour: Int,
+        minute: Int,
+        accentColorInt: Int = 0xFF34D399.toInt()
+    ) {
         val cal = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, hour.coerceIn(0, 23))
             set(Calendar.MINUTE, minute.coerceIn(0, 59))
@@ -115,7 +120,9 @@ class NotificationScheduler(private val context: Context) {
                 add(Calendar.DAY_OF_MONTH, 1)
             }
         }
-        val intent = Intent(context, MorningSummaryReceiver::class.java)
+        val intent = Intent(context, MorningSummaryReceiver::class.java).apply {
+            putExtra(NotificationHelper.EXTRA_ACCENT_COLOR, accentColorInt)
+        }
         val pi = PendingIntent.getBroadcast(
             context,
             MORNING_REQUEST_CODE,
@@ -134,6 +141,7 @@ class NotificationScheduler(private val context: Context) {
         durationLabel: String,
         videoLink: String,
         isRevision: Boolean,
+        accentColorInt: Int = 0xFF34D399.toInt(),
         snoozeMinutes: Int = 10
     ) {
         val triggerMillis = System.currentTimeMillis() + snoozeMinutes * 60_000L
@@ -149,6 +157,7 @@ class NotificationScheduler(private val context: Context) {
             putExtra(NotificationHelper.EXTRA_IS_REVISION, isRevision)
             putExtra(NotificationHelper.EXTRA_LEAD_MINS, 0)
             putExtra(NotificationHelper.EXTRA_IS_SNOOZED, true)
+            putExtra(NotificationHelper.EXTRA_ACCENT_COLOR, accentColorInt)
         }
         val pi = PendingIntent.getBroadcast(
             context,

@@ -1,11 +1,15 @@
 package com.example.ui.components
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -14,20 +18,20 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -35,96 +39,135 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.R
-import com.example.data.DateUtils
-import com.example.data.DaySchedule
-import com.example.data.DayStats
 import com.example.data.Subject
+import com.example.ui.theme.MonoBadgeStyle
 import com.example.ui.theme.PlannerTheme
 
-fun openUrlSafely(context: Context, url: String) {
-    if (url.isBlank()) return
-    try {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK
-        }
-        context.startActivity(intent)
-    } catch (_: Exception) {
-        // No browser handler available
+@Composable
+fun StudioCard(
+    modifier: Modifier = Modifier,
+    backgroundColor: Color? = null,
+    borderColor: Color? = null,
+    contentPadding: PaddingValues = PaddingValues(14.dp),
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val p = PlannerTheme.palette
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(p.cardRadius),
+        color = backgroundColor ?: p.surface,
+        border = BorderStroke(p.borderWidth, borderColor ?: p.border),
+        tonalElevation = p.cardElevation
+    ) {
+        Column(
+            modifier = Modifier.padding(contentPadding),
+            content = content
+        )
     }
 }
 
 @Composable
-fun AmbientBackground(
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit
+fun SubjectChip(
+    subject: Subject,
+    modifier: Modifier = Modifier
+) {
+    val p = PlannerTheme.palette
+    val c = p.subjectColor(subject)
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(
+            modifier = modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(c.copy(alpha = if (p.isDark) 0.18f else 0.12f))
+                .border(1.dp, c.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                .padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(c)
+            )
+            Text(
+                text = subject.label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    color = c,
+                    fontWeight = FontWeight.Bold
+                ),
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+fun InfoIconButton(
+    onClick: () -> Unit,
+    contentDescription: String = "معلومات",
+    modifier: Modifier = Modifier
 ) {
     val p = PlannerTheme.palette
     Box(
         modifier = modifier
-            .fillMaxSize()
-            .background(p.bg)
-            .drawBehind {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(p.meshTop, Color.Transparent),
-                        center = Offset(size.width * 0.5f, 0f),
-                        radius = size.width * 0.95f
-                    ),
-                    center = Offset(size.width * 0.5f, 0f),
-                    radius = size.width * 0.95f
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(p.meshBottom, Color.Transparent),
-                        center = Offset(size.width * 0.15f, size.height * 0.9f),
-                        radius = size.width * 0.7f
-                    ),
-                    center = Offset(size.width * 0.15f, size.height * 0.9f),
-                    radius = size.width * 0.7f
-                )
-            }
+            .minimumInteractiveComponentSize()
+            .size(30.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
     ) {
-        content()
+        Icon(
+            imageVector = Icons.Outlined.Info,
+            contentDescription = contentDescription,
+            tint = p.onSurfaceMuted,
+            modifier = Modifier.size(16.dp)
+        )
     }
 }
 
 @Composable
 fun ProgressRing(
-    pct: Int,
-    size: Dp = 42.dp,
-    strokeWidth: Dp = 4.dp,
+    progress: Float,
     color: Color,
+    trackColor: Color? = null,
+    size: Dp = 64.dp,
+    strokeWidth: Dp = 6.dp,
+    centerText: String? = null,
+    centerSubText: String? = null,
     modifier: Modifier = Modifier
 ) {
-    val animPct by animateFloatAsState(
-        targetValue = pct.coerceIn(0, 100) / 100f,
-        animationSpec = tween(durationMillis = 360),
-        label = "ringPct"
+    val p = PlannerTheme.palette
+    val resolvedTrack = trackColor ?: p.surfaceAlt
+    val clamped = progress.coerceIn(0f, 1f)
+    val animProgress = remember { Animatable(0f) }
+    LaunchedEffect(clamped) {
+        animProgress.animateTo(
+            targetValue = clamped,
+            animationSpec = tween(durationMillis = 820, easing = StudioMotion.EaseOut)
+        )
+    }
+    val animColor by animateColorAsState(
+        targetValue = color,
+        animationSpec = tween(260),
+        label = "ringColor"
     )
     Box(
         modifier = modifier.size(size),
@@ -132,350 +175,321 @@ fun ProgressRing(
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val strokePx = strokeWidth.toPx()
-            val inset = strokePx / 2f
-            val arcSize = Size(this.size.width - strokePx, this.size.height - strokePx)
             drawArc(
-                color = Color.White.copy(alpha = 0.12f),
-                startAngle = -90f,
+                color = resolvedTrack,
+                startAngle = 0f,
                 sweepAngle = 360f,
                 useCenter = false,
-                topLeft = Offset(inset, inset),
-                size = arcSize,
                 style = Stroke(width = strokePx, cap = StrokeCap.Round)
             )
-            if (animPct > 0f) {
+            if (animProgress.value > 0.002f) {
                 drawArc(
-                    color = color,
+                    color = animColor,
                     startAngle = -90f,
-                    sweepAngle = 360f * animPct,
+                    sweepAngle = animProgress.value * 360f,
                     useCenter = false,
-                    topLeft = Offset(inset, inset),
-                    size = arcSize,
                     style = Stroke(width = strokePx, cap = StrokeCap.Round)
                 )
             }
         }
-        val fontSp = (size.value * 0.25f).coerceAtLeast(9f).sp
-        Text(
-            text = "$pct%",
-            color = color,
-            fontSize = fontSp,
-            fontWeight = FontWeight.Black,
-            maxLines = 1
-        )
-    }
-}
-
-@Composable
-fun ProgressBarTrack(
-    pct: Int,
-    color: Color,
-    height: Dp = 7.dp,
-    modifier: Modifier = Modifier
-) {
-    val fraction by animateFloatAsState(
-        targetValue = pct.coerceIn(0, 100) / 100f,
-        animationSpec = tween(durationMillis = 350),
-        label = "barPct"
-    )
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(height)
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.09f))
-    ) {
-        if (fraction > 0f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(fraction)
-                    .height(height)
-                    .clip(CircleShape)
-                    .background(color)
-            )
+        if (centerText != null) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = centerText,
+                    style = MonoBadgeStyle.copy(
+                        fontSize = if (size >= 84.dp) 18.sp else 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = p.onSurface
+                    ),
+                    maxLines = 1
+                )
+                if (centerSubText != null) {
+                    Text(
+                        text = centerSubText,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = p.onSurfaceMuted,
+                            fontSize = 9.sp
+                        ),
+                        maxLines = 1
+                    )
+                }
+            }
         }
     }
 }
 
+/**
+ * Matches the Focus Studio HTML compact KPI card with optional leading tinted rounded-square icon.
+ */
 @Composable
-fun SubjectTag(
-    subject: Subject?,
-    labelOverride: String? = null,
+fun KpiMiniCard(
+    label: String,
+    value: String,
+    subtitle: String,
+    accent: Color,
+    icon: ImageVector? = null,
+    onInfoClick: (() -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val p = PlannerTheme.palette
-    val color = p.subjectColor(subject)
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Box(
-            modifier = modifier
-                .clip(CircleShape)
-                .background(color.copy(alpha = 0.18f))
-                .padding(horizontal = 10.dp, vertical = 3.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = labelOverride ?: subject?.label ?: "",
-                color = color,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-@Composable
-fun MetaPill(
-    text: String,
-    highlighted: Boolean = false,
-    modifier: Modifier = Modifier
-) {
-    val p = PlannerTheme.palette
-    val bg = if (highlighted) p.modeBg else Color.White.copy(alpha = 0.05f)
-    val fg = if (highlighted) p.modeColor else p.textSecondary
-    val borderCol = if (highlighted) p.modeColor.copy(alpha = 0.35f) else p.border
-    Box(
-        modifier = modifier
-            .clip(CircleShape)
-            .background(bg)
-            .border(1.dp, borderCol, CircleShape)
-            .padding(horizontal = 9.dp, vertical = 3.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = text,
-            color = fg,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1
-        )
-    }
-}
-
-@Composable
-fun CollapseChevronButton(
-    isOpen: Boolean,
-    onClick: () -> Unit,
-    testTag: String,
-    modifier: Modifier = Modifier
-) {
-    val p = PlannerTheme.palette
-    val rotation by animateFloatAsState(
-        targetValue = if (isOpen) 180f else 0f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 400f),
-        label = "chevronRot"
-    )
-    val cd = stringResource(R.string.cd_expand_collapse)
-    Box(
-        modifier = modifier
-            .minimumInteractiveComponentSize()
-            .size(48.dp)
-            .clip(CircleShape)
+    val cardModifier = if (onClick != null) {
+        modifier
+            .clip(RoundedCornerShape(p.cardRadius))
             .clickable(onClick = onClick)
-            .semantics { contentDescription = cd }
-            .testTag(testTag),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(p.surfaceSoft)
-                .border(1.dp, p.borderStrong, RoundedCornerShape(10.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.KeyboardArrowDown,
-                contentDescription = null,
-                tint = p.modeColor,
-                modifier = Modifier
-                    .size(18.dp)
-                    .rotate(rotation)
-            )
-        }
+    } else {
+        modifier
     }
-}
-
-@Composable
-fun DayNavBar(
-    day: DaySchedule,
-    dayStats: DayStats,
-    dayIndex: Int,
-    totalDays: Int,
-    onStepDay: (Int) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val p = PlannerTheme.palette
-    val isToday = day.date == DateUtils.todayStr()
-    val prevEnabled = dayIndex > 0
-    val nextEnabled = dayIndex < totalDays - 1
-
+    val animAccent by animateColorAsState(targetValue = accent, animationSpec = tween(280), label = "kpiAccent")
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = cardModifier.heightIn(min = 84.dp),
         shape = RoundedCornerShape(p.cardRadius),
         color = p.surface,
-        border = BorderStroke(1.dp, p.border)
+        border = BorderStroke(p.borderWidth, p.border),
+        tonalElevation = p.cardElevation
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .heightIn(min = 84.dp)
+                .padding(horizontal = 11.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
         ) {
-            NavStepButton(
-                label = "السابق",
-                isPrev = true,
-                enabled = prevEnabled,
-                onClick = { onStepDay(-1) },
-                testTag = "prev_day_button"
-            )
-
+            if (icon != null) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(animAccent.copy(alpha = if (p.isDark) 0.18f else 0.13f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = animAccent,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = DateUtils.formatDayAr(day.date),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                        color = p.text,
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall.copy(color = p.onSurfaceMuted),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center
+                        modifier = Modifier.weight(1f)
                     )
-                    if (isToday) {
-                        Spacer(modifier = Modifier.width(6.dp))
+                    if (onInfoClick != null) {
                         Box(
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(22.dp)
                                 .clip(CircleShape)
-                                .background(p.modeBg)
-                                .padding(horizontal = 7.dp, vertical = 1.dp)
+                                .clickable(onClick = onInfoClick),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = "اليوم",
-                                color = p.modeColor,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold
+                            Icon(
+                                imageVector = Icons.Outlined.Info,
+                                contentDescription = "شرح $label",
+                                tint = p.onSurfaceMuted,
+                                modifier = Modifier.size(13.dp)
                             )
                         }
                     }
                 }
+                AnimatedContent(
+                    targetState = value,
+                    transitionSpec = {
+                        (fadeIn(tween(220)) + slideInVertically { it / 3 }) togetherWith
+                            (fadeOut(tween(150)) + slideOutVertically { -it / 3 })
+                    },
+                    label = "kpiVal"
+                ) { v ->
+                    Text(
+                        text = v,
+                        style = MonoBadgeStyle.copy(
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = animAccent
+                        ),
+                        maxLines = 1
+                    )
+                }
                 Text(
-                    text = if (day.isExamDay) "يوم الامتحان" else "إجمالي المذاكرة: ${DateUtils.fmtDuration(dayStats.mins)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = p.textSecondary,
-                    maxLines = 1
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = p.onSurfaceMuted,
+                        fontSize = 9.5.sp
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-
-            NavStepButton(
-                label = "التالي",
-                isPrev = false,
-                enabled = nextEnabled,
-                onClick = { onStepDay(1) },
-                testTag = "next_day_button"
-            )
         }
     }
 }
 
 @Composable
-private fun NavStepButton(
+fun StudioPillChip(
     label: String,
-    isPrev: Boolean,
-    enabled: Boolean,
+    selected: Boolean,
     onClick: () -> Unit,
-    testTag: String
+    modifier: Modifier = Modifier,
+    accentColor: Color? = null,
+    badgeCount: Int? = null
 ) {
     val p = PlannerTheme.palette
-    val alpha = if (enabled) 1f else 0.35f
-    Box(
-        modifier = Modifier
+    val activeColor = accentColor ?: p.primary
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) activeColor.copy(alpha = if (p.isDark) 0.20f else 0.13f) else p.surfaceAlt,
+        animationSpec = tween(220),
+        label = "pillBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) activeColor else p.border,
+        animationSpec = tween(220),
+        label = "pillBorder"
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (selected) activeColor else p.onSurfaceMuted,
+        animationSpec = tween(220),
+        label = "pillText"
+    )
+    val pillScale by animateFloatAsState(
+        targetValue = if (selected) 1.03f else 1f,
+        animationSpec = StudioMotion.bouncySpring(),
+        label = "pillScale"
+    )
+    Surface(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = pillScale
+                scaleY = pillScale
+            }
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color.White.copy(alpha = 0.04f))
-            .border(1.dp, p.border, RoundedCornerShape(10.dp))
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 10.dp)
-            .testTag(testTag),
-        contentAlignment = Alignment.Center
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(999.dp),
+        color = bgColor,
+        border = BorderStroke(
+            width = if (selected) 1.3.dp else 1.dp,
+            color = borderColor
+        )
     ) {
         Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
+            horizontalArrangement = Arrangement.Center
         ) {
-            if (isPrev) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = stringResource(R.string.cd_prev_day),
-                    tint = p.text.copy(alpha = alpha),
-                    modifier = Modifier.size(15.dp)
-                )
-            }
             Text(
                 text = label,
-                color = p.text.copy(alpha = alpha),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    color = textColor,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                ),
                 maxLines = 1
             )
-            if (!isPrev) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                    contentDescription = stringResource(R.string.cd_next_day),
-                    tint = p.text.copy(alpha = alpha),
-                    modifier = Modifier.size(15.dp)
-                )
+            if (badgeCount != null && badgeCount > 0) {
+                Spacer(modifier = Modifier.width(5.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (selected) activeColor else p.error)
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = badgeCount.toString(),
+                        style = MonoBadgeStyle.copy(
+                            fontSize = 9.sp,
+                            color = if (selected) p.onPrimary else Color.White
+                        )
+                    )
+                }
             }
         }
     }
 }
 
+/**
+ * Exact Focus Studio HTML inline-flex pill toggle:
+ * compact rounded-full capsule (p-0.5), hairline border, solid primary fill on active option.
+ */
 @Composable
-fun <T> SegmentedOptionBar(
-    options: List<Pair<T, String>>,
+fun <T> WebSegmentedToggle(
+    options: List<T>,
     selected: T,
+    labelOf: (T) -> String,
     onSelect: (T) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fillWidth: Boolean = false,
+    compact: Boolean = false,
+    tagPrefix: String = "seg"
 ) {
     val p = PlannerTheme.palette
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color.Black.copy(alpha = 0.28f))
-            .border(1.dp, p.border, RoundedCornerShape(12.dp))
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
+            .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
+            .clip(RoundedCornerShape(999.dp))
+            .background(p.surface)
+            .border(1.dp, p.border, RoundedCornerShape(999.dp))
+            .padding(if (compact) 2.dp else 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 2.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        options.forEach { (value, label) ->
-            val isActive = value == selected
+        options.forEach { option ->
+            val isSel = option == selected
+            val segBg by animateColorAsState(
+                targetValue = if (isSel) p.primary else Color.Transparent,
+                animationSpec = tween(220, easing = StudioMotion.EaseOut),
+                label = "segBg"
+            )
+            val segFg by animateColorAsState(
+                targetValue = if (isSel) p.onPrimary else p.onSurfaceMuted,
+                animationSpec = tween(220, easing = StudioMotion.EaseOut),
+                label = "segFg"
+            )
+            val segScale by animateFloatAsState(
+                targetValue = if (isSel) 1f else 0.96f,
+                animationSpec = StudioMotion.bouncySpring(),
+                label = "segScale"
+            )
             Box(
                 modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(if (isActive) p.modeBg else Color.Transparent)
-                    .then(
-                        if (isActive) Modifier.border(1.dp, p.borderStrong, RoundedCornerShape(9.dp))
-                        else Modifier
-                    )
-                    .clickable { onSelect(value) }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .then(if (fillWidth) Modifier.weight(1f) else Modifier)
+                    .graphicsLayer {
+                        scaleX = segScale
+                        scaleY = segScale
+                    }
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(segBg)
+                    .clickable { onSelect(option) }
+                    .padding(
+                        horizontal = if (compact) 10.dp else 13.dp,
+                        vertical = if (compact) 5.dp else 6.dp
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = label,
-                    color = if (isActive) p.modeColor else p.textSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    text = labelOf(option),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = segFg,
+                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                        fontSize = if (compact) 10.5.sp else 11.5.sp
+                    ),
                     maxLines = 1
                 )
             }
         }
     }
 }
+
