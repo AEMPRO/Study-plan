@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Undo
 import androidx.compose.material3.Button
@@ -65,12 +66,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -116,6 +121,7 @@ fun QuestionsScreen(
     initialWrongOpen: Boolean = false,
     initialLectureFilter: String? = null,
     onLectureQuizPassed: (lectureId: String, accuracyPct: Int) -> Unit = { _, _ -> },
+    onAddQuizSeconds: (lectureId: String?, subject: Subject, addSecs: Int) -> Unit = { _, _, _ -> },
     onAddMistake: (subject: Subject, lectureId: String?, source: String, reason: String, text: String) -> Unit,
     onToggleMistakeResolved: (String) -> Unit,
     onDeleteMistake: (String) -> Unit
@@ -230,6 +236,56 @@ fun QuestionsScreen(
 
     val safeMcqIdx = mcqIdx.coerceIn(0, (filteredQuestions.size - 1).coerceAtLeast(0))
     val currentQ = filteredQuestions.getOrNull(safeMcqIdx)
+    val safeCardIdxTop = cardIdx.coerceIn(0, (flashcardDeck.size - 1).coerceAtLeast(0))
+    val currentCardTop = flashcardDeck.getOrNull(safeCardIdxTop)
+
+    // Active question-solving timer (pauses after 90s idle, flushes every 10s + on target change / dispose)
+    val trackingTarget: Pair<String?, Subject> = if (mode == QuestionsMode.MCQ) {
+        currentQ?.let { (it.lectureId ?: lectureFilter) to it.subject }
+            ?: (lectureFilter to (mcqSubjFilter ?: Subject.OTHER))
+    } else {
+        currentCardTop?.let { (it.lectureId ?: lectureFilter) to it.subject }
+            ?: (lectureFilter to (cardSubjFilter ?: Subject.OTHER))
+    }
+    val hasTrackableContent = if (mode == QuestionsMode.MCQ) currentQ != null else currentCardTop != null
+    val currentOnAddQuizSeconds by rememberUpdatedState(onAddQuizSeconds)
+    val currentHasTrackable by rememberUpdatedState(hasTrackableContent)
+    var sessionQuizSecs by remember { mutableIntStateOf(0) }
+    var pendingQuizSecs by remember { mutableIntStateOf(0) }
+    var idleSecs by remember { mutableIntStateOf(0) }
+
+    val resetQuizIdle: () -> Unit = { idleSecs = 0 }
+
+    DisposableEffect(trackingTarget) {
+        val target = trackingTarget
+        onDispose {
+            if (pendingQuizSecs > 0) {
+                currentOnAddQuizSeconds(target.first, target.second, pendingQuizSecs)
+                pendingQuizSecs = 0
+            }
+        }
+    }
+
+    LaunchedEffect(trackingTarget) {
+        while (true) {
+            delay(1000L)
+            if (currentHasTrackable && idleSecs < 90) {
+                idleSecs++
+                sessionQuizSecs++
+                pendingQuizSecs++
+                if (pendingQuizSecs >= 10) {
+                    currentOnAddQuizSeconds(trackingTarget.first, trackingTarget.second, pendingQuizSecs)
+                    pendingQuizSecs = 0
+                }
+            }
+        }
+    }
+
+    val quizTimerText = remember(sessionQuizSecs) {
+        val mm = sessionQuizSecs / 60
+        val ss = sessionQuizSecs % 60
+        "%02d:%02d".format(mm, ss)
+    }
 
     val miniCalWeekdays = listOf("سبت", "أحد", "إث", "ثل", "أر", "خم", "جم")
     val coreSubjects = listOf(Subject.ANATOMY, Subject.PHYSIOLOGY, Subject.HISTOLOGY, Subject.PATHOLOGY)
@@ -242,20 +298,55 @@ fun QuestionsScreen(
         item {
             StudioCard(contentPadding = PaddingValues(14.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    // 3-column header: Title | Centered MCQ/Flashcard pill | Tune + Error Flag circular icons
+                    // 3-column header: Title + subtle session timer | Centered MCQ/Flashcard pill | Tune + Error Flag circular icons
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = "الأسئلة",
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                color = p.onSurface,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            modifier = Modifier.weight(1f)
-                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "الأسئلة",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    color = p.onSurface,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            )
+                            val isIdlePaused = idleSecs >= 90
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (isIdlePaused) p.surfaceAlt else p.primary.copy(alpha = if (p.isDark) 0.16f else 0.10f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isIdlePaused) p.border else p.primary.copy(alpha = 0.35f)
+                                ),
+                                modifier = Modifier.testTag("quiz_session_timer_badge")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Timer,
+                                        contentDescription = "وقت حل الأسئلة",
+                                        tint = if (isIdlePaused) p.onSurfaceMuted else p.primary,
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                    Text(
+                                        text = quizTimerText,
+                                        style = MonoBadgeStyle.copy(
+                                            fontSize = 9.5.sp,
+                                            color = if (isIdlePaused) p.onSurfaceMuted else p.primary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    )
+                                }
+                            }
+                        }
 
                         // Centered exact HTML capsule toggle — swapped positions (Flashcard | MCQ)
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -263,7 +354,10 @@ fun QuestionsScreen(
                                 options = listOf(QuestionsMode.FLASHCARD, QuestionsMode.MCQ),
                                 selected = mode,
                                 labelOf = { if (it == QuestionsMode.MCQ) "MCQ" else "Flashcard" },
-                                onSelect = { mode = it }
+                                onSelect = {
+                                    resetQuizIdle()
+                                    mode = it
+                                }
                             )
                         }
 
@@ -999,6 +1093,7 @@ fun QuestionsScreen(
                                                             }
                                                             .clip(RoundedCornerShape(12.dp))
                                                             .clickable(enabled = pickedOptionIdx == null) {
+                                                                resetQuizIdle()
                                                                 pickedOptionIdx = idx
                                                                 if (hasAnswer) {
                                                                     val isRight = idx == correctIdx
@@ -1098,6 +1193,7 @@ fun QuestionsScreen(
                             ) {
                                 OutlinedButton(
                                     onClick = {
+                                        resetQuizIdle()
                                         if (filteredQuestions.isNotEmpty()) {
                                             mcqIdx = if (safeMcqIdx > 0) safeMcqIdx - 1 else filteredQuestions.lastIndex
                                             pickedOptionIdx = null
@@ -1110,6 +1206,7 @@ fun QuestionsScreen(
                                 }
                                 Button(
                                     onClick = {
+                                        resetQuizIdle()
                                         if (filteredQuestions.isNotEmpty()) {
                                             mcqIdx = if (safeMcqIdx < filteredQuestions.lastIndex) safeMcqIdx + 1 else 0
                                             pickedOptionIdx = null
@@ -1177,6 +1274,7 @@ fun QuestionsScreen(
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(p.surfaceAlt)
                                     .clickable {
+                                        resetQuizIdle()
                                         cardFlipped = !cardFlipped
                                         com.example.audio.SoundEffects.playCardFlip()
                                     }
@@ -1305,6 +1403,7 @@ fun QuestionsScreen(
                                 ) {
                                     Button(
                                         onClick = {
+                                            resetQuizIdle()
                                             cardFlipped = !cardFlipped
                                             com.example.audio.SoundEffects.playCardFlip()
                                         },
@@ -1316,6 +1415,7 @@ fun QuestionsScreen(
                                     }
                                     OutlinedButton(
                                         onClick = {
+                                            resetQuizIdle()
                                             card.mistakeId?.let { onToggleMistakeResolved(it) }
                                             cardFlipped = false
                                             cardIdx = if (safeCardIdx < flashcardDeck.lastIndex) safeCardIdx + 1 else 0
@@ -1328,6 +1428,7 @@ fun QuestionsScreen(
                                     }
                                     OutlinedButton(
                                         onClick = {
+                                            resetQuizIdle()
                                             onAddMistake(card.subject, card.lectureId, "Flashcard", "نسيان", card.front)
                                             cardFlipped = false
                                             cardIdx = if (safeCardIdx < flashcardDeck.lastIndex) safeCardIdx + 1 else 0
@@ -1346,6 +1447,7 @@ fun QuestionsScreen(
                                             .size(width = 42.dp, height = 36.dp)
                                             .clip(RoundedCornerShape(8.dp))
                                             .clickable {
+                                                resetQuizIdle()
                                                 cardFlipped = false
                                                 cardIdx = if (safeCardIdx > 0) safeCardIdx - 1 else flashcardDeck.lastIndex
                                             },
@@ -1362,6 +1464,7 @@ fun QuestionsScreen(
                                             .size(width = 42.dp, height = 36.dp)
                                             .clip(RoundedCornerShape(8.dp))
                                             .clickable {
+                                                resetQuizIdle()
                                                 cardFlipped = false
                                                 cardIdx = if (safeCardIdx < flashcardDeck.lastIndex) safeCardIdx + 1 else 0
                                             },

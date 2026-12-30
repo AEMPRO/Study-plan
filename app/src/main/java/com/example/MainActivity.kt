@@ -269,10 +269,20 @@ private fun PlannerRoot(vm: PlannerViewModel = viewModel()) {
     ) {
         val p = PlannerTheme.palette
         val activity = context as? ComponentActivity
-        LaunchedEffect(state.settings.isDarkMode, state.settings.themeStyle, state.settings.accentColor, state.settings.soundMuted, state.settings.soundPack) {
+        LaunchedEffect(
+            state.settings.isDarkMode,
+            state.settings.themeStyle,
+            state.settings.accentColor,
+            state.settings.soundMuted,
+            state.settings.soundPack,
+            state.settings.mutedEffectsCsv,
+            state.settings.effectPacksJson
+        ) {
             SplashThemeCache.writeSettings(context, state.settings)
             com.example.audio.SoundEffects.isMuted = state.settings.soundMuted
             com.example.audio.SoundEffects.activePack = state.settings.soundPack
+            com.example.audio.SoundEffects.mutedEffects = state.settings.mutedEffectsSet
+            com.example.audio.SoundEffects.effectPacks = state.settings.effectPacksMap
         }
         LaunchedEffect(state.settings.isDarkMode) {
             AppIconManager.applyNightMode(context, state.settings.isDarkMode)
@@ -856,6 +866,7 @@ private fun PlannerRoot(vm: PlannerViewModel = viewModel()) {
                                                 onEditLecture = vm::openEditLecture,
                                                 onWatchLecture = { lec -> vm.openVideoPlayer(lec.id) },
                                                 onSolveLecture = { lec -> vm.openQuestionsForLecture(lec.id) },
+                                                onSetLecturePomodoroMins = vm::setLecturePomodoroMins,
                                                 onPomoCardVisibilityChanged = vm::setPomoCardVisible
                                             )
 
@@ -883,6 +894,7 @@ private fun PlannerRoot(vm: PlannerViewModel = viewModel()) {
                                                 initialWrongOpen = state.openWrongDrawerOnQuestions,
                                                 initialLectureFilter = state.solveLectureId,
                                                 onLectureQuizPassed = vm::completeMcqStepForLecture,
+                                                onAddQuizSeconds = vm::addQuizSeconds,
                                                 onAddMistake = vm::addMistake,
                                                 onToggleMistakeResolved = vm::toggleMistakeResolved,
                                                 onDeleteMistake = vm::deleteMistake
@@ -939,6 +951,8 @@ private fun PlannerRoot(vm: PlannerViewModel = viewModel()) {
                     onToggleDarkMode = vm::toggleDarkMode,
                     onToggleSoundMuted = vm::toggleSoundMuted,
                     onSelectSoundPack = vm::setSoundPack,
+                    onToggleEffectMuted = vm::toggleEffectMuted,
+                    onSetEffectPack = vm::setEffectPack,
                     onAddLecture = {
                         vm.setShowSettings(false)
                         vm.openAddLecture()
@@ -1030,7 +1044,8 @@ private fun PlannerRoot(vm: PlannerViewModel = viewModel()) {
                     onSaveLocalUri = { uri -> vm.saveLocalVideoUri(videoLec.id, uri) },
                     onSaveProgress = { lastSec, watchedSecs -> vm.saveVideoProgress(videoLec.id, lastSec, watchedSecs) },
                     onSaveSplits = { splits -> vm.saveLectureSplits(videoLec.id, splits) },
-                    onMarkVideoDone = { vm.toggleStep(videoLec.id, StepKey.VIDEO) }
+                    onMarkVideoDone = { vm.toggleStep(videoLec.id, StepKey.VIDEO) },
+                    onSaveLink = { url -> vm.saveLectureLink(videoLec.id, url) }
                 )
             }
 

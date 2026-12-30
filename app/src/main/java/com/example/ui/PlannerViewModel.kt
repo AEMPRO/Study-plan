@@ -108,6 +108,10 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
                     val focusId = cur.activeFocusId?.takeIf { id -> lectures.any { it.id == id } }
                         ?: lectures.firstOrNull { !it.isDone }?.id
                         ?: lectures.firstOrNull()?.id
+                    val focusLec = focusId?.let { id -> lectures.find { it.id == id } }
+                    val targetPomoSecs = ((focusLec?.effectivePomodoroMins ?: 25).coerceIn(5, 180)) * 60
+                    val shouldSyncPomo = (!cur.pomoRunning && !cur.pomoStarted) &&
+                        (!cur.initialized || cur.activeFocusId != focusId || cur.pomoTotalSeconds != targetPomoSecs)
                     cur.copy(
                         initialized = true,
                         hasAutoJumpedToToday = cur.hasAutoJumpedToToday || shouldJumpToday,
@@ -117,7 +121,9 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
                         mistakes = mistakes,
                         settings = settings,
                         activeDayIndex = dayIdx,
-                        activeFocusId = focusId
+                        activeFocusId = focusId,
+                        pomoTotalSeconds = if (shouldSyncPomo) targetPomoSecs else cur.pomoTotalSeconds,
+                        pomoSecondsLeft = if (shouldSyncPomo) targetPomoSecs else cur.pomoSecondsLeft
                     )
                 }
             }
@@ -272,6 +278,39 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { repo.setSoundPack(pack) }
     }
 
+    fun toggleEffectMuted(effectKey: String) {
+        val current = _uiState.value.settings.mutedEffectsSet.toMutableSet()
+        val nowMuted = if (current.contains(effectKey)) {
+            current.remove(effectKey)
+            false
+        } else {
+            current.add(effectKey)
+            true
+        }
+        val csv = current.sorted().joinToString(",")
+        SoundEffects.mutedEffects = current
+        com.example.ui.theme.SplashThemeCache.writeSettings(
+            app,
+            _uiState.value.settings.copy(mutedEffectsCsv = csv)
+        )
+        if (!nowMuted) SoundEffects.playTap()
+        viewModelScope.launch { repo.toggleEffectMuted(effectKey) }
+    }
+
+    fun setEffectPack(effectKey: String, pack: com.example.data.SoundPack?) {
+        val current = _uiState.value.settings.effectPacksMap.toMutableMap()
+        if (pack == null) current.remove(effectKey) else current[effectKey] = pack
+        val json = org.json.JSONObject().apply {
+            current.forEach { (k, v) -> put(k, v.key) }
+        }.toString()
+        SoundEffects.effectPacks = current
+        com.example.ui.theme.SplashThemeCache.writeSettings(
+            app,
+            _uiState.value.settings.copy(effectPacksJson = json)
+        )
+        viewModelScope.launch { repo.setEffectPack(effectKey, pack) }
+    }
+
     fun switchMode(mode: StudyMode) {
         viewModelScope.launch {
             SoundEffects.playModeSwitch(_uiState.value.settings.soundMuted)
@@ -343,7 +382,37 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
     // ===== Focus Studio Pomodoro Timer + Floating Orb =====
     fun selectFocusLecture(id: String) {
         SoundEffects.playTap()
-        _uiState.update { it.copy(activeFocusId = id) }
+        _uiState.update { st ->
+            val lec = st.lectures.find { it.id == id }
+            val targetSecs = ((lec?.effectivePomodoroMins ?: 25).coerceIn(5, 180)) * 60
+            if (st.pomoRunning || st.pomoStarted) {
+                st.copy(activeFocusId = id)
+            } else {
+                st.copy(
+                    activeFocusId = id,
+                    pomoTotalSeconds = targetSecs,
+                    pomoSecondsLeft = targetSecs
+                )
+            }
+        }
+    }
+
+    fun setLecturePomodoroMins(lectureId: String, mins: Int) {
+        val safe = mins.coerceIn(5, 180)
+        SoundEffects.playTap()
+        _uiState.update { st ->
+            if (st.activeFocusId == lectureId && !st.pomoRunning && !st.pomoStarted) {
+                st.copy(pomoTotalSeconds = safe * 60, pomoSecondsLeft = safe * 60)
+            } else {
+                st
+            }
+        }
+        viewModelScope.launch { repo.setLecturePomodoroMins(lectureId, safe) }
+    }
+
+    fun addQuizSeconds(lectureId: String?, subject: Subject, addSecs: Int) {
+        if (addSecs <= 0) return
+        viewModelScope.launch { repo.addQuizSeconds(lectureId, subject, addSecs) }
     }
 
     fun togglePomoRun() {
@@ -498,11 +567,26 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun saveLecture(subject: Subject, title: String, hours: Double, minHours: Double, pagesRef: String, link: String) {
+    fun saveLectureLink(lectureId: String, link: String) {
+        viewModelScope.launch {
+            repo.saveLectureLink(lectureId, link)
+            showToast("تم حفظ رابط الفيديو ✓")
+        }
+    }
+
+    fun saveLecture(
+        subject: Subject,
+        title: String,
+        hours: Double,
+        minHours: Double,
+        pagesRef: String,
+        link: String,
+        pomodoroMins: Int = 0
+    ) {
         SoundEffects.playSave()
         val editingId = _uiState.value.editingLecture?.id
         viewModelScope.launch {
-            repo.addOrUpdateLecture(editingId, subject, title, hours, minHours, pagesRef, link)
+            repo.addOrUpdateLecture(editingId, subject, title, hours, minHours, pagesRef, link, pomodoroMins)
             _uiState.update { it.copy(editingLecture = null, showAddLectureDialog = false) }
             showToast(if (editingId == null) "تمت إضافة المحاضرة وإعادة الجدولة" else "تم حفظ التعديلات")
         }

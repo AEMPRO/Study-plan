@@ -128,7 +128,6 @@ object NotificationHelper {
         // Collapsed custom RemoteViews card
         val collapsedView = RemoteViews(context.packageName, R.layout.notif_custom_lecture).apply {
             setInt(R.id.notif_accent_stripe, "setBackgroundColor", stripeColor)
-            setInt(R.id.notif_brand_mark, "setColorFilter", accentColorInt)
             setTextViewText(R.id.notif_subject_chip, subject)
             setTextColor(R.id.notif_subject_chip, stripeColor)
             setTextViewText(R.id.notif_countdown_pill, badgeText)
@@ -139,7 +138,6 @@ object NotificationHelper {
         // Expanded custom RemoteViews card with styled pill action buttons
         val expandedView = RemoteViews(context.packageName, R.layout.notif_custom_lecture_expanded).apply {
             setInt(R.id.notif_accent_stripe, "setBackgroundColor", stripeColor)
-            setInt(R.id.notif_brand_mark, "setColorFilter", accentColorInt)
             setTextViewText(R.id.notif_subject_chip, subjectLine)
             setTextColor(R.id.notif_subject_chip, stripeColor)
             setTextViewText(R.id.notif_countdown_pill, badgeText)
@@ -211,6 +209,7 @@ object NotificationHelper {
             .setCustomHeadsUpContentView(expandedView)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setShowWhen(false)
             .setAutoCancel(true)
             .setColor(accentColorInt)
             .setContentIntent(contentPi)
@@ -245,7 +244,6 @@ object NotificationHelper {
 
         val customMorning = RemoteViews(context.packageName, R.layout.notif_custom_morning).apply {
             setInt(R.id.notif_morning_stripe, "setBackgroundColor", accentColorInt)
-            setInt(R.id.notif_morning_brand_mark, "setColorFilter", accentColorInt)
             setTextViewText(R.id.notif_morning_title, title)
             setTextViewText(R.id.notif_morning_body, bigText)
         }
@@ -257,6 +255,7 @@ object NotificationHelper {
             .setCustomContentView(customMorning)
             .setCustomBigContentView(customMorning)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setShowWhen(false)
             .setAutoCancel(true)
             .setColor(accentColorInt)
             .setContentIntent(contentPi)

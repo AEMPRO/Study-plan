@@ -83,13 +83,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.foundation.horizontalScroll
 import com.example.data.AccentColorOption
 import com.example.data.AppThemeStyle
 import com.example.data.DateUtils
 import com.example.data.PlannerSettings
+import com.example.data.SoundEffectType
 import com.example.data.SoundPack
 import com.example.ui.components.AmebroCompanyLogo
 import com.example.ui.components.StudioMotion
@@ -108,6 +114,8 @@ fun SettingsSheet(
     onToggleDarkMode: () -> Unit,
     onToggleSoundMuted: () -> Unit,
     onSelectSoundPack: (SoundPack) -> Unit = {},
+    onToggleEffectMuted: (String) -> Unit = {},
+    onSetEffectPack: (String, SoundPack?) -> Unit = { _, _ -> },
     onAddLecture: () -> Unit,
     onSelectThemeStyle: (AppThemeStyle) -> Unit,
     onSelectAccentColor: (AccentColorOption) -> Unit,
@@ -144,6 +152,7 @@ fun SettingsSheet(
     var morningEnabled by remember(settings.morningSummaryEnabled) { mutableStateOf(settings.morningSummaryEnabled) }
     var morningHour by remember(settings.morningSummaryHour) { mutableIntStateOf(settings.morningSummaryHour) }
     var morningMinute by remember(settings.morningSummaryMinute) { mutableIntStateOf(settings.morningSummaryMinute) }
+    var showSoundEffectsDetail by remember { mutableStateOf(false) }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = p.primary,
@@ -423,6 +432,191 @@ fun SettingsSheet(
                                                     maxLines = 2,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = p.border.copy(alpha = 0.6f), modifier = Modifier.padding(horizontal = 14.dp))
+                        val customCount = remember(settings.mutedEffectsCsv, settings.effectPacksJson) {
+                            (settings.mutedEffectsSet + settings.effectPacksMap.keys).size
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .clickable { showSoundEffectsDetail = !showSoundEffectsDetail }
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                                .testTag("settings_per_effect_toggle"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(p.primary.copy(alpha = if (p.isDark) 0.18f else 0.12f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Outlined.Tune, contentDescription = null, tint = p.primary, modifier = Modifier.size(18.dp))
+                                }
+                                Column {
+                                    Text(
+                                        text = "تخصيص كل مؤثر صوتي على حدة",
+                                        style = MaterialTheme.typography.titleSmall.copy(color = p.onSurface, fontWeight = FontWeight.Bold)
+                                    )
+                                    Text(
+                                        text = if (customCount > 0) "مُخصّص: $customCount مؤثر (كتم أو تغيير نغمة)" else "كتم أو تغيير نغمة مؤثر معين فقط",
+                                        style = MaterialTheme.typography.labelSmall.copy(color = if (customCount > 0) p.primary else p.onSurfaceMuted, fontSize = 10.sp)
+                                    )
+                                }
+                            }
+                            Icon(
+                                imageVector = if (showSoundEffectsDetail) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                                contentDescription = if (showSoundEffectsDetail) "طي" else "توسيع",
+                                tint = p.onSurfaceMuted
+                            )
+                        }
+                        AnimatedVisibility(visible = showSoundEffectsDetail) {
+                            val mutedSet = settings.mutedEffectsSet
+                            val packsMap = settings.effectPacksMap
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp)
+                                    .padding(bottom = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                SoundEffectType.entries.forEach { effect ->
+                                    val isEffMuted = mutedSet.contains(effect.key)
+                                    val overridePack = packsMap[effect.key]
+                                    val effectivePack = overridePack ?: settings.soundPack
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = p.surfaceAlt,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isEffMuted || overridePack != null) p.primary.copy(alpha = 0.45f) else p.border.copy(alpha = 0.7f)
+                                        )
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = effect.labelAr,
+                                                        style = MaterialTheme.typography.labelLarge.copy(
+                                                            color = if (isEffMuted) p.onSurfaceMuted else p.onSurface,
+                                                            fontWeight = FontWeight.Bold
+                                                        ),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = if (isEffMuted) "مكتوم" else if (overridePack != null) "نغمة خاصة: ${overridePack.labelAr}" else effect.descAr,
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            color = if (overridePack != null && !isEffMuted) p.primary else p.onSurfaceMuted,
+                                                            fontSize = 10.sp
+                                                        ),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    IconButton(
+                                                        onClick = { com.example.audio.SoundEffects.previewEffect(effect, effectivePack) },
+                                                        modifier = Modifier.testTag("preview_effect_${effect.key}")
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Outlined.PlayArrow,
+                                                            contentDescription = "معاينة ${effect.labelAr}",
+                                                            tint = p.primary,
+                                                            modifier = Modifier.size(20.dp)
+                                                        )
+                                                    }
+                                                    Switch(
+                                                        checked = !isEffMuted,
+                                                        onCheckedChange = { onToggleEffectMuted(effect.key) },
+                                                        colors = SwitchDefaults.colors(
+                                                            checkedTrackColor = p.primary,
+                                                            checkedThumbColor = p.onPrimary
+                                                        ),
+                                                        modifier = Modifier.testTag("mute_effect_${effect.key}")
+                                                    )
+                                                }
+                                            }
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .horizontalScroll(rememberScrollState()),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                val isDefault = overridePack == null
+                                                Surface(
+                                                    modifier = Modifier
+                                                        .minimumInteractiveComponentSize()
+                                                        .clip(RoundedCornerShape(999.dp))
+                                                        .clickable {
+                                                            onSetEffectPack(effect.key, null)
+                                                            com.example.audio.SoundEffects.previewEffect(effect, settings.soundPack)
+                                                        },
+                                                    shape = RoundedCornerShape(999.dp),
+                                                    color = if (isDefault) p.primary else p.surface,
+                                                    border = BorderStroke(1.dp, if (isDefault) p.primary else p.border)
+                                                ) {
+                                                    Text(
+                                                        text = "الافتراضي",
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            color = if (isDefault) p.onPrimary else p.onSurfaceMuted,
+                                                            fontWeight = if (isDefault) FontWeight.Bold else FontWeight.Medium,
+                                                            fontSize = 10.sp
+                                                        ),
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                                    )
+                                                }
+                                                SoundPack.entries.forEach { pack ->
+                                                    val chosen = overridePack == pack
+                                                    val shortName = when (pack) {
+                                                        SoundPack.PLAYFUL -> "مرح"
+                                                        SoundPack.CLASSIC_ACOUSTIC -> "أكوستيك"
+                                                        SoundPack.PIANO_MINIMAL -> "بيانو"
+                                                        SoundPack.RETRO_ARCADE -> "أركيد"
+                                                    }
+                                                    Surface(
+                                                        modifier = Modifier
+                                                            .minimumInteractiveComponentSize()
+                                                            .clip(RoundedCornerShape(999.dp))
+                                                            .clickable {
+                                                                onSetEffectPack(effect.key, pack)
+                                                                com.example.audio.SoundEffects.previewEffect(effect, pack)
+                                                            },
+                                                        shape = RoundedCornerShape(999.dp),
+                                                        color = if (chosen) p.primary else p.surface,
+                                                        border = BorderStroke(1.dp, if (chosen) p.primary else p.border)
+                                                    ) {
+                                                        Text(
+                                                            text = shortName,
+                                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                                color = if (chosen) p.onPrimary else p.onSurface,
+                                                                fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium,
+                                                                fontSize = 10.sp
+                                                            ),
+                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }

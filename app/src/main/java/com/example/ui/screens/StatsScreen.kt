@@ -38,7 +38,11 @@ import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Quiz
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.ShowChart
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -134,6 +138,7 @@ fun StatsScreen(
     var ringOpen by remember { mutableStateOf(false) }
     var hoursOpen by remember { mutableStateOf(false) }
     val subjOpen = remember { mutableStateMapOf<String, Boolean>() }
+    val studySubjOpen = remember { mutableStateMapOf<String, Boolean>() }
     var mSubjOpen by remember { mutableStateOf(false) }
     var mStatusOpen by remember { mutableStateOf(false) }
     var mSourceOpen by remember { mutableStateOf(false) }
@@ -645,6 +650,347 @@ fun StatsScreen(
             }
         }
 
+        // ===== STUDY HOURS BREAKDOWN: VIDEO WATCH TIME + QUESTION SOLVING TIME =====
+        item(key = "study-hours-breakdown-card") {
+            val subjectQuizExtras = settings.subjectQuizSecsMap
+            val totalVideoSecs = remember(lectures) { lectures.sumOf { it.watchedSecs } }
+            val totalQuizSecs = remember(lectures, subjectQuizExtras) {
+                lectures.sumOf { it.quizSecs } + subjectQuizExtras.values.sum()
+            }
+            val grandTotalSecs = totalVideoSecs + totalQuizSecs
+            val displaySubjects = remember(coreSubjects, lectures, subjectQuizExtras) {
+                val extraOtherQuiz = subjectQuizExtras[Subject.OTHER.key] ?: 0
+                val hasOther = extraOtherQuiz > 0 || lectures.any { it.subject == Subject.OTHER && (it.watchedSecs > 0 || it.quizSecs > 0) }
+                if (hasOther) coreSubjects + Subject.OTHER else coreSubjects
+            }
+
+            StudioCard(
+                modifier = Modifier
+                    .studioEntrance(1)
+                    .animateContentSize(StudioMotion.smoothSpring())
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Schedule,
+                                contentDescription = null,
+                                tint = p.primary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                            Text(
+                                text = "ساعات المذاكرة (فيديو + أسئلة)",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    color = p.onSurface,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            )
+                        }
+                        if (totalPomoMins > 0) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = p.surfaceAlt,
+                                border = BorderStroke(1.dp, p.border)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Timer,
+                                        contentDescription = null,
+                                        tint = p.secondary,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Text(
+                                        text = "بومودورو: ${totalPomoMins}د",
+                                        style = MonoBadgeStyle.copy(color = p.onSurfaceMuted, fontSize = 9.5.sp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // 3 KPI summary tiles
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        StudyTimeKpiTile(
+                            label = "مشاهدة الفيديو",
+                            value = fmtStudySecs(totalVideoSecs),
+                            color = Color(0xFF0EA5E9),
+                            icon = Icons.Outlined.PlayCircleOutline,
+                            modifier = Modifier.weight(1f)
+                        )
+                        StudyTimeKpiTile(
+                            label = "حل الأسئلة",
+                            value = fmtStudySecs(totalQuizSecs),
+                            color = Color(0xFF10B981),
+                            icon = Icons.Outlined.Quiz,
+                            modifier = Modifier.weight(1f)
+                        )
+                        StudyTimeKpiTile(
+                            label = "الإجمالي الفعلي",
+                            value = fmtStudySecs(grandTotalSecs),
+                            color = p.primary,
+                            icon = Icons.Outlined.Schedule,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    // Per-subject expandable breakdown with per-lecture details
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        displaySubjects.forEach { subj ->
+                            val sc = p.subjectColor(subj)
+                            val subjLecs = lectures.filter { it.subject == subj }
+                            val subjVideoSecs = subjLecs.sumOf { it.watchedSecs }
+                            val unlinkedQuizSecs = subjectQuizExtras[subj.key] ?: 0
+                            val subjQuizSecs = subjLecs.sumOf { it.quizSecs } + unlinkedQuizSecs
+                            val subjTotalSecs = subjVideoSecs + subjQuizSecs
+                            val isExpanded = studySubjOpen[subj.key] == true
+                            val videoFrac = if (subjTotalSecs > 0) subjVideoSecs.toFloat() / subjTotalSecs.toFloat() else 0f
+                            val quizFrac = if (subjTotalSecs > 0) subjQuizSecs.toFloat() / subjTotalSecs.toFloat() else 0f
+
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { studySubjOpen[subj.key] = !isExpanded },
+                                shape = RoundedCornerShape(12.dp),
+                                color = p.surfaceAlt,
+                                border = BorderStroke(1.dp, if (isExpanded) sc.copy(alpha = 0.65f) else p.border)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(11.dp),
+                                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Box(modifier = Modifier.size(9.dp).clip(CircleShape).background(sc))
+                                                Text(
+                                                    text = subj.label,
+                                                    style = MaterialTheme.typography.labelLarge.copy(
+                                                        color = p.onSurface,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                )
+                                            }
+                                        }
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = fmtStudySecs(subjTotalSecs),
+                                                style = MonoBadgeStyle.copy(
+                                                    color = sc,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 11.5.sp
+                                                )
+                                            )
+                                            Icon(
+                                                imageVector = if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                                contentDescription = if (isExpanded) "إخفاء المحاضرات" else "عرض المحاضرات",
+                                                tint = p.onSurfaceMuted,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+
+                                    // Compact Video / Quiz split pills
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(Color(0xFF0EA5E9)))
+                                            Text(
+                                                text = "فيديو: ${fmtStudySecs(subjVideoSecs)}",
+                                                style = MonoBadgeStyle.copy(color = p.onSurfaceMuted, fontSize = 10.sp)
+                                            )
+                                        }
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(Color(0xFF10B981)))
+                                            Text(
+                                                text = "أسئلة: ${fmtStudySecs(subjQuizSecs)}",
+                                                style = MonoBadgeStyle.copy(color = p.onSurfaceMuted, fontSize = 10.sp)
+                                            )
+                                        }
+                                    }
+
+                                    // Stacked proportional mini bar (video = sky, quiz = emerald)
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(p.surface)
+                                    ) {
+                                        if (subjTotalSecs > 0) {
+                                            Row(modifier = Modifier.fillMaxWidth()) {
+                                                if (videoFrac > 0f) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .weight(videoFrac.coerceAtLeast(0.01f))
+                                                            .height(6.dp)
+                                                            .background(Color(0xFF0EA5E9))
+                                                    )
+                                                }
+                                                if (quizFrac > 0f) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .weight(quizFrac.coerceAtLeast(0.01f))
+                                                            .height(6.dp)
+                                                            .background(Color(0xFF10B981))
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    StudioExpandSection(visible = isExpanded) {
+                                        val sortedLecs = subjLecs.sortedByDescending { it.watchedSecs + it.quizSecs + it.actualMins * 60 }
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 4.dp),
+                                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            HorizontalDivider(color = p.border.copy(alpha = 0.6f))
+                                            if (unlinkedQuizSecs > 0) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .background(p.surface)
+                                                        .padding(horizontal = 9.dp, vertical = 7.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        text = "أسئلة عامة للمادة (غير مرتبطة بمحاضرة)",
+                                                        style = MaterialTheme.typography.labelSmall.copy(color = p.onSurfaceMuted),
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    Text(
+                                                        text = "أسئلة ${fmtStudySecs(unlinkedQuizSecs)}",
+                                                        style = MonoBadgeStyle.copy(color = Color(0xFF10B981), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                    )
+                                                }
+                                            }
+                                            if (sortedLecs.isEmpty() && unlinkedQuizSecs == 0) {
+                                                Text(
+                                                    text = "لا توجد محاضرات في هذه المادة بعد.",
+                                                    style = MaterialTheme.typography.labelSmall.copy(color = p.onSurfaceMuted),
+                                                    modifier = Modifier.padding(vertical = 4.dp)
+                                                )
+                                            } else {
+                                                sortedLecs.forEach { lec ->
+                                                    val lecTotal = lec.watchedSecs + lec.quizSecs
+                                                    Surface(
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        color = p.surface,
+                                                        border = BorderStroke(1.dp, p.border.copy(alpha = 0.6f))
+                                                    ) {
+                                                        Column(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                        ) {
+                                                            Row(
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                                verticalAlignment = Alignment.CenterVertically
+                                                            ) {
+                                                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                                                    Text(
+                                                                        text = lec.title,
+                                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                                            color = p.onSurface,
+                                                                            fontWeight = FontWeight.SemiBold
+                                                                        ),
+                                                                        maxLines = 1,
+                                                                        overflow = TextOverflow.Ellipsis,
+                                                                        modifier = Modifier.weight(1f)
+                                                                    )
+                                                                }
+                                                                Spacer(modifier = Modifier.width(6.dp))
+                                                                Text(
+                                                                    text = fmtStudySecs(lecTotal),
+                                                                    style = MonoBadgeStyle.copy(
+                                                                        color = if (lecTotal > 0) sc else p.onSurfaceMuted,
+                                                                        fontWeight = FontWeight.Bold,
+                                                                        fontSize = 10.sp
+                                                                    )
+                                                                )
+                                                            }
+                                                            Row(
+                                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                                verticalAlignment = Alignment.CenterVertically
+                                                            ) {
+                                                                Text(
+                                                                    text = "فيديو ${fmtStudySecs(lec.watchedSecs)}",
+                                                                    style = MonoBadgeStyle.copy(
+                                                                        color = Color(0xFF0EA5E9),
+                                                                        fontSize = 9.5.sp
+                                                                    )
+                                                                )
+                                                                Text(
+                                                                    text = "أسئلة ${fmtStudySecs(lec.quizSecs)}",
+                                                                    style = MonoBadgeStyle.copy(
+                                                                        color = Color(0xFF10B981),
+                                                                        fontSize = 9.5.sp
+                                                                    )
+                                                                )
+                                                                Text(
+                                                                    text = "بومودورو ${lec.effectivePomodoroMins}د",
+                                                                    style = MonoBadgeStyle.copy(
+                                                                        color = p.onSurfaceMuted,
+                                                                        fontSize = 9.5.sp
+                                                                    )
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // ===== PER-SUBJECT EXPANDABLE CARDS WITH 2x2 STEP CHIPS & BAR/CURVE SVG CHART =====
         itemsIndexed(coreSubjects, key = { _, sj -> "subj-card-${sj.key}" }) { idx, subj ->
             val list = lectures.filter { it.subject == subj }
@@ -845,6 +1191,69 @@ fun StatsScreen(
                     )
                 }
             }
+        }
+    }
+}
+
+private fun fmtStudySecs(secs: Int): String {
+    val safe = secs.coerceAtLeast(0)
+    if (safe == 0) return "0د"
+    if (safe < 60) return "${safe}ث"
+    val totalMins = safe / 60
+    val hrs = totalMins / 60
+    val remMins = totalMins % 60
+    return when {
+        hrs > 0 && remMins > 0 -> "${hrs}س ${remMins}د"
+        hrs > 0 -> "${hrs}س"
+        else -> "${remMins}د"
+    }
+}
+
+@Composable
+private fun StudyTimeKpiTile(
+    label: String,
+    value: String,
+    color: Color,
+    icon: ImageVector,
+    modifier: Modifier = Modifier
+) {
+    val p = PlannerTheme.palette
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = color.copy(alpha = if (p.isDark) 0.14f else 0.09f),
+        border = BorderStroke(1.dp, color.copy(alpha = 0.35f))
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = color,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = value,
+                style = MonoBadgeStyle.copy(
+                    color = color,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp
+                ),
+                maxLines = 1
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    color = p.onSurfaceMuted,
+                    fontSize = 9.5.sp
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.SoundPool
 import android.os.SystemClock
+import com.example.data.SoundEffectType
 import com.example.data.SoundPack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +54,16 @@ object SoundEffects {
     var activePack: SoundPack = SoundPack.PLAYFUL
 
     @Volatile
+    var mutedEffects: Set<String> = emptySet()
+
+    @Volatile
+    var effectPacks: Map<String, SoundPack> = emptyMap()
+
+    fun isEffectMuted(effect: SoundEffectType): Boolean = mutedEffects.contains(effect.key)
+
+    fun packFor(effect: SoundEffectType): SoundPack = effectPacks[effect.key] ?: activePack
+
+    @Volatile
     private var lastMicroTapMs: Long = 0L
 
     @Volatile
@@ -89,7 +100,7 @@ object SoundEffects {
                 if (warmedUp.compareAndSet(false, true) && soundIds[clipKey(activePack, "tap")] == sampleId) {
                     sp.play(sampleId, 0f, 0f, 0, 0, 1.0f)
                 }
-                if (pendingSplash && soundIds[clipKey(activePack, "splash")] == sampleId && !isMuted) {
+                if (pendingSplash && soundIds[clipKey(packFor(SoundEffectType.SPLASH), "splash")] == sampleId && !isMuted && !isEffectMuted(SoundEffectType.SPLASH)) {
                     pendingSplash = false
                     sp.play(sampleId, 0.88f, 0.88f, 2, 0, 1.0f)
                 }
@@ -162,11 +173,14 @@ object SoundEffects {
         rate: Float = 1.0f,
         priority: Int = 1,
         muted: Boolean = isMuted,
-        pack: SoundPack = activePack
+        pack: SoundPack = activePack,
+        effect: SoundEffectType? = null
     ) {
-        if (muted) return
+        val effMuted = muted || (effect != null && mutedEffects.contains(effect.key))
+        if (effMuted) return
+        val effPack = if (effect != null) (effectPacks[effect.key] ?: pack) else pack
         val sp = soundPool ?: return
-        val id = soundIds[clipKey(pack, name)] ?: return
+        val id = soundIds[clipKey(effPack, name)] ?: return
         if (!loadedIds.contains(id)) return
         val v = volume.coerceIn(0f, 1f)
         val r = rate.coerceIn(0.5f, 2.0f)
@@ -177,13 +191,18 @@ object SoundEffects {
 
     /** Plays the chosen pack's signature preview chime immediately (for Settings picker). */
     fun previewPack(pack: SoundPack) {
-        play("complete", volume = 0.85f, priority = 2, muted = false, pack = pack)
+        play("complete", volume = 0.85f, priority = 2, muted = false, pack = pack, effect = null)
+    }
+
+    /** Plays a single effect using a specific pack regardless of mute state (for Settings per-effect preview). */
+    fun previewEffect(effect: SoundEffectType, pack: SoundPack) {
+        play(effect.previewClip, volume = 0.84f, priority = 2, muted = false, pack = pack, effect = null)
     }
 
     fun playSplashStartup(muted: Boolean = isMuted) {
-        if (muted) return
+        if (muted || isEffectMuted(SoundEffectType.SPLASH)) return
         val sp = soundPool
-        val id = soundIds[clipKey(activePack, "splash")]
+        val id = soundIds[clipKey(packFor(SoundEffectType.SPLASH), "splash")]
         if (sp != null && id != null && loadedIds.contains(id)) {
             sp.play(id, 0.88f, 0.88f, 2, 0, 1.0f)
         } else {
@@ -192,108 +211,108 @@ object SoundEffects {
     }
 
     fun playSplashDotSoft(muted: Boolean = isMuted) {
-        play("splash_dot", volume = 0.58f, muted = muted)
+        play("splash_dot", volume = 0.58f, muted = muted, effect = SoundEffectType.SPLASH)
     }
 
     fun playTap(muted: Boolean = isMuted) {
-        if (muted || !allowMicroTap(18L)) return
-        play("tap", volume = 0.62f, muted = muted)
+        if (muted || isEffectMuted(SoundEffectType.TAP) || !allowMicroTap(18L)) return
+        play("tap", volume = 0.62f, muted = muted, effect = SoundEffectType.TAP)
     }
 
     fun playTabSwitch(muted: Boolean = isMuted) {
-        if (muted || !allowMicroTap(24L)) return
-        play("tab", volume = 0.64f, muted = muted)
+        if (muted || isEffectMuted(SoundEffectType.TAB) || !allowMicroTap(24L)) return
+        play("tab", volume = 0.64f, muted = muted, effect = SoundEffectType.TAB)
     }
 
     fun playDaySwitch(muted: Boolean = isMuted) {
-        if (muted || !allowMicroTap(22L)) return
-        play("day", volume = 0.60f, muted = muted)
+        if (muted || isEffectMuted(SoundEffectType.DAY) || !allowMicroTap(22L)) return
+        play("day", volume = 0.60f, muted = muted, effect = SoundEffectType.DAY)
     }
 
     fun playSheetOpen(muted: Boolean = isMuted) {
-        if (muted || !allowMicroTap(28L)) return
-        play("sheet", volume = 0.56f, muted = muted)
+        if (muted || isEffectMuted(SoundEffectType.SHEET) || !allowMicroTap(28L)) return
+        play("sheet", volume = 0.56f, muted = muted, effect = SoundEffectType.SHEET)
     }
 
     fun playThemeToggle(isDark: Boolean, muted: Boolean = isMuted) {
-        play(if (isDark) "theme_dark" else "theme_light", volume = 0.72f, muted = muted)
+        play(if (isDark) "theme_dark" else "theme_light", volume = 0.72f, muted = muted, effect = SoundEffectType.THEME)
     }
 
     fun playColorSelect(muted: Boolean = isMuted) {
-        if (muted || !allowMicroTap(22L)) return
-        play("color", volume = 0.66f, muted = muted)
+        if (muted || isEffectMuted(SoundEffectType.THEME) || !allowMicroTap(22L)) return
+        play("color", volume = 0.66f, muted = muted, effect = SoundEffectType.THEME)
     }
 
     fun playStar(rating: Int, muted: Boolean = isMuted) {
         val rates = floatArrayOf(1.00f, 1.122f, 1.260f, 1.498f, 1.682f)
         val r = rates[(rating - 1).coerceIn(0, rates.lastIndex)]
-        play("star_base", volume = 0.72f, rate = r, muted = muted)
+        play("star_base", volume = 0.72f, rate = r, muted = muted, effect = SoundEffectType.STAR)
     }
 
     fun playSubtask(stepIndex: Int, muted: Boolean = isMuted) {
         val rates = floatArrayOf(1.00f, 1.260f, 1.498f, 1.782f)
         val r = rates[stepIndex.coerceIn(0, rates.lastIndex)]
-        play("subtask_base", volume = 0.74f, rate = r, muted = muted)
+        play("subtask_base", volume = 0.74f, rate = r, muted = muted, effect = SoundEffectType.SUBTASK)
     }
 
     fun playComplete(muted: Boolean = isMuted) {
-        play("complete", volume = 0.86f, priority = 2, muted = muted)
+        play("complete", volume = 0.86f, priority = 2, muted = muted, effect = SoundEffectType.COMPLETE)
     }
 
     fun playUndo(muted: Boolean = isMuted) {
-        play("undo", volume = 0.60f, muted = muted)
+        play("undo", volume = 0.60f, muted = muted, effect = SoundEffectType.UNDO)
     }
 
     fun playModeSwitch(muted: Boolean = isMuted) {
-        play("mode", volume = 0.68f, muted = muted)
+        play("mode", volume = 0.68f, muted = muted, effect = SoundEffectType.MODE)
     }
 
     fun playSave(muted: Boolean = isMuted) {
-        play("save", volume = 0.68f, muted = muted)
+        play("save", volume = 0.68f, muted = muted, effect = SoundEffectType.SAVE)
     }
 
     fun playDelete(muted: Boolean = isMuted) {
-        play("delete", volume = 0.58f, muted = muted)
+        play("delete", volume = 0.58f, muted = muted, effect = SoundEffectType.DELETE)
     }
 
     fun playPomoStart(muted: Boolean = isMuted) {
-        play("pomo_start", volume = 0.78f, priority = 2, muted = muted)
+        play("pomo_start", volume = 0.78f, priority = 2, muted = muted, effect = SoundEffectType.POMO)
     }
 
     fun playPomoPause(muted: Boolean = isMuted) {
-        play("pomo_pause", volume = 0.62f, muted = muted)
+        play("pomo_pause", volume = 0.62f, muted = muted, effect = SoundEffectType.POMO)
     }
 
     fun playPomoReset(muted: Boolean = isMuted) {
-        play("pomo_reset", volume = 0.62f, muted = muted)
+        play("pomo_reset", volume = 0.62f, muted = muted, effect = SoundEffectType.POMO)
     }
 
     fun playQuizCorrect(muted: Boolean = isMuted) {
-        play("quiz_ok", volume = 0.80f, priority = 2, muted = muted)
+        play("quiz_ok", volume = 0.80f, priority = 2, muted = muted, effect = SoundEffectType.QUIZ)
     }
 
     fun playQuizWrong(muted: Boolean = isMuted) {
-        play("quiz_no", volume = 0.66f, muted = muted)
+        play("quiz_no", volume = 0.66f, muted = muted, effect = SoundEffectType.QUIZ)
     }
 
     fun playCardFlip(muted: Boolean = isMuted) {
-        if (muted || !allowMicroTap(24L)) return
-        play("flip", volume = 0.56f, muted = muted)
+        if (muted || isEffectMuted(SoundEffectType.QUIZ) || !allowMicroTap(24L)) return
+        play("flip", volume = 0.56f, muted = muted, effect = SoundEffectType.QUIZ)
     }
 
     fun playSpeedChange(speed: Double, muted: Boolean = isMuted) {
-        if (muted || !allowMicroTap(24L)) return
+        if (muted || isEffectMuted(SoundEffectType.VIDEO) || !allowMicroTap(24L)) return
         val r = (0.78 + (speed.coerceIn(0.5, 2.5) - 0.5) * 0.34).toFloat()
-        play("tap", volume = 0.54f, rate = r, muted = muted)
+        play("tap", volume = 0.54f, rate = r, muted = muted, effect = SoundEffectType.VIDEO)
     }
 
     fun playSeek(forward: Boolean, muted: Boolean = isMuted) {
-        if (muted || !allowMicroTap(22L)) return
-        play(if (forward) "seek_fwd" else "seek_back", volume = 0.52f, muted = muted)
+        if (muted || isEffectMuted(SoundEffectType.VIDEO) || !allowMicroTap(22L)) return
+        play(if (forward) "seek_fwd" else "seek_back", volume = 0.52f, muted = muted, effect = SoundEffectType.VIDEO)
     }
 
     fun playSplitAdd(muted: Boolean = isMuted) {
-        play("split_add", volume = 0.70f, muted = muted)
+        play("split_add", volume = 0.70f, muted = muted, effect = SoundEffectType.VIDEO)
     }
 
     // ===== 4 Distinct Sound Pack Recipes =====

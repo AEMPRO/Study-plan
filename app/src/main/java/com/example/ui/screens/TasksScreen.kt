@@ -128,7 +128,10 @@ import com.example.data.ScheduleEngine
 import com.example.data.ScheduleSlot
 import com.example.data.SlotType
 import com.example.data.StepKey
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Remove
 import com.example.data.StudyMode
+import com.example.data.Subject
 import com.example.data.VideoSpeed
 import com.example.ui.components.InfoIconButton
 import com.example.ui.components.KpiMiniCard
@@ -178,6 +181,7 @@ fun TasksScreen(
     onEditLecture: (Lecture) -> Unit,
     onWatchLecture: (Lecture) -> Unit,
     onSolveLecture: (Lecture) -> Unit = {},
+    onSetLecturePomodoroMins: (String, Int) -> Unit = { _, _ -> },
     onPomoCardVisibilityChanged: (Boolean) -> Unit = {}
 ) {
     val p = PlannerTheme.palette
@@ -218,6 +222,7 @@ fun TasksScreen(
     }
 
     var doneCollapsed by remember { mutableStateOf(true) }
+    var subjectFilter by remember { mutableStateOf<Subject?>(null) }
 
     val openUrl: (String) -> Unit = { url ->
         if (url.isNotBlank()) {
@@ -604,6 +609,61 @@ fun TasksScreen(
                             Text(focusLecture.title, style = MaterialTheme.typography.titleSmall.copy(color = p.onSurface), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         Text("الوقت الفعلي المسجّل: ${focusLecture.actualMins} دقيقة", style = MaterialTheme.typography.labelSmall.copy(color = p.onSurfaceMuted))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "مدة البومودورو:",
+                                style = MaterialTheme.typography.labelSmall.copy(color = p.onSurfaceMuted, fontSize = 10.5.sp)
+                            )
+                            Surface(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        onSetLecturePomodoroMins(
+                                            focusLecture.id,
+                                            (focusLecture.effectivePomodoroMins - 5).coerceAtLeast(5)
+                                        )
+                                    },
+                                shape = RoundedCornerShape(8.dp),
+                                color = p.surfaceAlt,
+                                border = BorderStroke(1.dp, p.border)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Remove,
+                                    contentDescription = "إنقاص 5 دقائق",
+                                    tint = p.onSurface,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp).size(15.dp)
+                                )
+                            }
+                            Text(
+                                text = "${focusLecture.effectivePomodoroMins} د" + if (focusLecture.pomodoroMins == 0) " (تلقائي)" else "",
+                                style = MonoBadgeStyle.copy(color = p.primary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                            )
+                            Surface(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        onSetLecturePomodoroMins(
+                                            focusLecture.id,
+                                            (focusLecture.effectivePomodoroMins + 5).coerceAtMost(180)
+                                        )
+                                    },
+                                shape = RoundedCornerShape(8.dp),
+                                color = p.surfaceAlt,
+                                border = BorderStroke(1.dp, p.border)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = "زيادة 5 دقائق",
+                                    tint = p.onSurface,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp).size(15.dp)
+                                )
+                            }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = onTogglePomoRun,
@@ -671,80 +731,158 @@ fun TasksScreen(
     }
 
     val tasksHeaderRow: @Composable () -> Unit = {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = "مهام اليوم",
-                style = MaterialTheme.typography.titleMedium.copy(color = p.onSurface, fontWeight = FontWeight.Bold)
-            )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        val coreSubjects = remember {
+            listOf(Subject.ANATOMY, Subject.PHYSIOLOGY, Subject.HISTOLOGY, Subject.PATHOLOGY)
+        }
+        val filteredCount = remember(subjectFilter, lectures) {
+            subjectFilter?.let { sf -> lectures.count { it.subject == sf } } ?: dayStats.total
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
                 Text(
-                    text = "${dayStats.pct}% • ${dayStats.done}/${dayStats.total}",
-                    style = MonoBadgeStyle.copy(color = progressColor(dayStats.pct), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    text = if (subjectFilter == null) "مهام اليوم" else "محاضرات ${subjectFilter!!.label} ($filteredCount)",
+                    style = MaterialTheme.typography.titleMedium.copy(color = p.onSurface, fontWeight = FontWeight.Bold)
                 )
-                Surface(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onToggleKpi),
-                    shape = CircleShape,
-                    color = p.surface,
-                    border = BorderStroke(1.dp, p.border)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (settings.kpiVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                            contentDescription = if (settings.kpiVisible) "إخفاء المؤشرات" else "إظهار المؤشرات",
-                            modifier = Modifier.size(15.dp),
-                            tint = p.onSurfaceMuted
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = if (subjectFilter == null) "${dayStats.pct}% • ${dayStats.done}/${dayStats.total}" else "تصفية فعّالة",
+                        style = MonoBadgeStyle.copy(
+                            color = if (subjectFilter == null) progressColor(dayStats.pct) else p.subjectColor(subjectFilter!!),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
                         )
+                    )
+                    Surface(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onToggleKpi),
+                        shape = CircleShape,
+                        color = p.surface,
+                        border = BorderStroke(1.dp, p.border)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (settings.kpiVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                contentDescription = if (settings.kpiVisible) "إخفاء المؤشرات" else "إظهار المؤشرات",
+                                modifier = Modifier.size(15.dp),
+                                tint = p.onSurfaceMuted
+                            )
+                        }
                     }
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                StudioPillChip(
+                    label = "الكل (اليوم)",
+                    selected = subjectFilter == null,
+                    onClick = { subjectFilter = null }
+                )
+                coreSubjects.forEach { subj ->
+                    val cnt = lectures.count { it.subject == subj }
+                    StudioPillChip(
+                        label = "${subj.label} ($cnt)",
+                        selected = subjectFilter == subj,
+                        onClick = { subjectFilter = if (subjectFilter == subj) null else subj },
+                        accentColor = p.subjectColor(subj)
+                    )
                 }
             }
         }
     }
 
     val daySlotsBlock: @Composable () -> Unit = {
-        val dayNow = schedule.getOrNull(safeDayIdx)
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (dayNow == null || dayNow.slots.isEmpty()) {
-                StudioCard {
-                    Text(
-                        text = if (dayNow?.isExamDay == true) "🎓 يوم امتحان موديول Reproductive — بالتوفيق!" else "لا توجد مهام نشطة متبقية في هذا اليوم 🎉",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            color = if (dayNow?.isExamDay == true) p.primary else p.success
+        val activeFilter = subjectFilter
+        if (activeFilter != null) {
+            val matching = remember(lectures, activeFilter) {
+                lectures.filter { it.subject == activeFilter }.sortedBy { it.orderIndex }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (matching.isEmpty()) {
+                    StudioCard {
+                        Text(
+                            text = "لا توجد محاضرات لمادة ${activeFilter.label} حالياً.",
+                            style = MaterialTheme.typography.bodyMedium.copy(color = p.onSurfaceMuted)
                         )
-                    )
+                    }
+                } else {
+                    matching.forEach { lec ->
+                        val syntheticSlot = ScheduleSlot(
+                            date = activeDay?.date ?: DateUtils.todayStr(),
+                            type = SlotType.STUDY,
+                            lectureId = lec.id,
+                            subject = lec.subject,
+                            title = lec.title,
+                            startMin = null,
+                            endMin = null,
+                            mins = (lec.normalHours * 60).roundToInt()
+                        )
+                        LectureTaskCard(
+                            lecture = lec,
+                            slot = syntheticSlot,
+                            isFocused = focusLecture?.id == lec.id,
+                            onFocusClick = { onSelectFocusLecture(lec.id) },
+                            onToggleStep = { step -> onToggleStep(lec.id, step) },
+                            onToggleAllDone = { target -> onToggleAllDone(lec.id, target) },
+                            onUpdateNote = { text -> onUpdateNote(lec.id, text) },
+                            onSetConfidence = { stars -> onSetConfidence(lec.id, stars) },
+                            onOpenUrl = openUrl,
+                            onEdit = { onEditLecture(lec) },
+                            onWatch = { onWatchLecture(lec) },
+                            onSolve = { onSolveLecture(lec) }
+                        )
+                    }
                 }
-            } else {
-                dayNow.slots.forEach { slot ->
-                    when (slot.type) {
-                        SlotType.BREAK -> BreakSlotCard(slot)
-                        SlotType.EXAM -> StudioCard(backgroundColor = p.primarySoft, borderColor = p.primary) {
-                            Text(slot.title, style = MaterialTheme.typography.titleMedium.copy(color = p.primary))
-                        }
-                        SlotType.REVISION -> RevisionSlotCard(slot)
-                        SlotType.STUDY -> {
-                            val lec = slot.lectureId?.let { lecById[it] }
-                            if (lec != null) {
-                                LectureTaskCard(
-                                    lecture = lec,
-                                    slot = slot,
-                                    isFocused = focusLecture?.id == lec.id,
-                                    onFocusClick = { onSelectFocusLecture(lec.id) },
-                                    onToggleStep = { step -> onToggleStep(lec.id, step) },
-                                    onToggleAllDone = { target -> onToggleAllDone(lec.id, target) },
-                                    onUpdateNote = { text -> onUpdateNote(lec.id, text) },
-                                    onSetConfidence = { stars -> onSetConfidence(lec.id, stars) },
-                                    onOpenUrl = openUrl,
-                                    onEdit = { onEditLecture(lec) },
-                                    onWatch = { onWatchLecture(lec) },
-                                    onSolve = { onSolveLecture(lec) }
-                                )
+            }
+        } else {
+            val dayNow = schedule.getOrNull(safeDayIdx)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (dayNow == null || dayNow.slots.isEmpty()) {
+                    StudioCard {
+                        Text(
+                            text = if (dayNow?.isExamDay == true) "🎓 يوم امتحان موديول Reproductive — بالتوفيق!" else "لا توجد مهام نشطة متبقية في هذا اليوم 🎉",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                color = if (dayNow?.isExamDay == true) p.primary else p.success
+                            )
+                        )
+                    }
+                } else {
+                    dayNow.slots.forEach { slot ->
+                        when (slot.type) {
+                            SlotType.BREAK -> BreakSlotCard(slot)
+                            SlotType.EXAM -> StudioCard(backgroundColor = p.primarySoft, borderColor = p.primary) {
+                                Text(slot.title, style = MaterialTheme.typography.titleMedium.copy(color = p.primary))
+                            }
+                            SlotType.REVISION -> RevisionSlotCard(slot)
+                            SlotType.STUDY -> {
+                                val lec = slot.lectureId?.let { lecById[it] }
+                                if (lec != null) {
+                                    LectureTaskCard(
+                                        lecture = lec,
+                                        slot = slot,
+                                        isFocused = focusLecture?.id == lec.id,
+                                        onFocusClick = { onSelectFocusLecture(lec.id) },
+                                        onToggleStep = { step -> onToggleStep(lec.id, step) },
+                                        onToggleAllDone = { target -> onToggleAllDone(lec.id, target) },
+                                        onUpdateNote = { text -> onUpdateNote(lec.id, text) },
+                                        onSetConfidence = { stars -> onSetConfidence(lec.id, stars) },
+                                        onOpenUrl = openUrl,
+                                        onEdit = { onEditLecture(lec) },
+                                        onWatch = { onWatchLecture(lec) },
+                                        onSolve = { onSolveLecture(lec) }
+                                    )
+                                }
                             }
                         }
                     }
@@ -1081,6 +1219,59 @@ private fun LectureTaskCard(
                                     lineHeight = 20.sp
                                 )
                             )
+                        }
+
+                        // Compact per-lecture tracked study-time chips
+                        val vMin = lecture.watchedSecs / 60
+                        val qMin = lecture.quizSecs / 60
+                        val pMin = lecture.actualMins
+                        if (vMin > 0 || qMin > 0 || pMin > 0 || lecture.pomodoroMins > 0) {
+                            Row(
+                                modifier = Modifier
+                                    .padding(top = 4.dp)
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (vMin > 0) {
+                                    Text(
+                                        text = "فيديو ${vMin}د",
+                                        style = MonoBadgeStyle.copy(color = p.primary, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(p.primarySoft)
+                                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                                if (qMin > 0) {
+                                    Text(
+                                        text = "أسئلة ${qMin}د",
+                                        style = MonoBadgeStyle.copy(color = p.secondary, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(p.secondary.copy(alpha = 0.14f))
+                                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                                if (pMin > 0) {
+                                    Text(
+                                        text = "تركيز ${pMin}د",
+                                        style = MonoBadgeStyle.copy(color = p.onSurfaceMuted, fontSize = 9.5.sp),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(p.surfaceAlt)
+                                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                                Text(
+                                    text = "بومودورو ${lecture.effectivePomodoroMins}د",
+                                    style = MonoBadgeStyle.copy(color = p.onSurfaceMuted, fontSize = 9.5.sp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(p.surfaceAlt)
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
                         }
                     }
 

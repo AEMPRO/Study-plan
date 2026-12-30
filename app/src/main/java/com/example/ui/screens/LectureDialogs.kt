@@ -43,7 +43,7 @@ import com.example.ui.theme.PlannerTheme
 fun AddEditLectureDialog(
     editing: Lecture?,
     onDismiss: () -> Unit,
-    onSave: (subject: Subject, title: String, hours: Double, minHours: Double, pagesRef: String, link: String) -> Unit,
+    onSave: (subject: Subject, title: String, hours: Double, minHours: Double, pagesRef: String, link: String, pomodoroMins: Int) -> Unit,
     onDelete: (() -> Unit)? = null
 ) {
     val p = PlannerTheme.palette
@@ -53,6 +53,9 @@ fun AddEditLectureDialog(
     var minHoursText by remember(editing) { mutableStateOf((editing?.minHours ?: 2.5).toString()) }
     var pagesRef by remember(editing) { mutableStateOf(editing?.pagesRef.orEmpty()) }
     var link by remember(editing) { mutableStateOf(editing?.link.orEmpty()) }
+    var pomoMinsText by remember(editing) {
+        mutableStateOf(if ((editing?.pomodoroMins ?: 0) > 0) editing!!.pomodoroMins.toString() else "")
+    }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = p.primary,
@@ -137,6 +140,25 @@ fun AddEditLectureDialog(
                     colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
+                val previewHours = hoursText.toDoubleOrNull() ?: 4.0
+                val autoPomo = when {
+                    previewHours <= 3.0 -> 25
+                    previewHours <= 4.0 -> 30
+                    previewHours <= 4.5 -> 40
+                    previewHours <= 5.0 -> 45
+                    previewHours <= 5.5 -> 50
+                    else -> 60
+                }
+                OutlinedTextField(
+                    value = pomoMinsText,
+                    onValueChange = { pomoMinsText = it.filter { ch -> ch.isDigit() } },
+                    label = { Text("وقت البومودورو بالدقائق (تلقائي: $autoPomo د)") },
+                    placeholder = { Text("اتركه فارغاً للتلقائي ($autoPomo دقيقة)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         },
         confirmButton = {
@@ -144,8 +166,9 @@ fun AddEditLectureDialog(
                 onClick = {
                     val h = hoursText.toDoubleOrNull() ?: 4.0
                     val minH = minHoursText.toDoubleOrNull() ?: (h * 0.7)
+                    val pomoM = pomoMinsText.toIntOrNull()?.takeIf { it in 5..180 } ?: 0
                     if (title.isNotBlank()) {
-                        onSave(subject, title, h, minH, pagesRef, link)
+                        onSave(subject, title, h, minH, pagesRef, link, pomoM)
                     }
                 },
                 enabled = title.isNotBlank(),

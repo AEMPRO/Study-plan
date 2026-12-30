@@ -182,12 +182,14 @@ class PlannerRepository(
         hours: Double,
         minHours: Double,
         pagesRef: String,
-        link: String
+        link: String,
+        pomodoroMins: Int = 0
     ) {
         saveSnapshot()
         val currentList = getLectures()
         val safeHours = hours.coerceIn(0.5, 20.0)
         val safeMin = minHours.coerceIn(0.5, safeHours)
+        val safePomo = if (pomodoroMins <= 0) 0 else pomodoroMins.coerceIn(5, 180)
         if (id.isNullOrBlank()) {
             val newId = "${subject.key.take(3).lowercase()}-${UUID.randomUUID().toString().take(6)}"
             val lecture = Lecture(
@@ -200,7 +202,8 @@ class PlannerRepository(
                 pagesRef = pagesRef.trim(),
                 link = link.trim(),
                 extraLinks = emptyList(),
-                orderIndex = (currentList.maxOfOrNull { it.orderIndex } ?: -1) + 1
+                orderIndex = (currentList.maxOfOrNull { it.orderIndex } ?: -1) + 1,
+                pomodoroMins = safePomo
             )
             dao.upsertLecture(lecture.toEntity())
         } else {
@@ -213,7 +216,8 @@ class PlannerRepository(
                     normalHours = safeHours,
                     minHours = safeMin,
                     pagesRef = pagesRef.trim(),
-                    link = link.trim()
+                    link = link.trim(),
+                    pomodoroMins = safePomo
                 ).toEntity()
             )
         }
@@ -261,6 +265,36 @@ class PlannerRepository(
     suspend fun saveLectureSplits(lectureId: String, splits: List<LectureSplit>) {
         val existing = dao.getLectureById(lectureId)?.toDomain() ?: return
         dao.upsertLecture(existing.copy(splits = splits).toEntity())
+    }
+
+    suspend fun saveLectureLink(lectureId: String, link: String) {
+        val existing = dao.getLectureById(lectureId)?.toDomain() ?: return
+        dao.upsertLecture(existing.copy(link = link.trim()).toEntity())
+    }
+
+    suspend fun setLecturePomodoroMins(lectureId: String, mins: Int) {
+        val existing = dao.getLectureById(lectureId)?.toDomain() ?: return
+        val safe = if (mins <= 0) 0 else mins.coerceIn(5, 180)
+        dao.upsertLecture(existing.copy(pomodoroMins = safe).toEntity())
+    }
+
+    suspend fun addQuizSeconds(lectureId: String?, subject: Subject, addSecs: Int) {
+        if (addSecs <= 0) return
+        if (!lectureId.isNullOrBlank()) {
+            val existing = dao.getLectureById(lectureId)?.toDomain()
+            if (existing != null) {
+                dao.upsertLecture(existing.copy(quizSecs = existing.quizSecs + addSecs).toEntity())
+                return
+            }
+        }
+        // Track unlinked question-solving time at the subject level
+        prefs.update { cur ->
+            val map = cur.subjectQuizSecsMap.toMutableMap()
+            map[subject.key] = (map[subject.key] ?: 0) + addSecs
+            val obj = JSONObject()
+            map.forEach { (k, v) -> obj.put(k, v) }
+            cur.copy(subjectQuizSecsJson = obj.toString())
+        }
     }
 
     suspend fun addMistake(
@@ -356,6 +390,26 @@ class PlannerRepository(
         prefs.update { it.copy(soundPack = pack) }
     }
 
+    suspend fun toggleEffectMuted(effectKey: String) {
+        prefs.update { cur ->
+            val set = cur.mutedEffectsSet.toMutableSet()
+            if (!set.add(effectKey)) set.remove(effectKey)
+            cur.copy(mutedEffectsCsv = set.joinToString(","))
+        }
+    }
+
+    suspend fun setEffectPack(effectKey: String, pack: SoundPack?) {
+        prefs.update { cur ->
+            val obj = runCatching { JSONObject(cur.effectPacksJson.ifBlank { "{}" }) }.getOrDefault(JSONObject())
+            if (pack == null) {
+                obj.remove(effectKey)
+            } else {
+                obj.put(effectKey, pack.key)
+            }
+            cur.copy(effectPacksJson = obj.toString())
+        }
+    }
+
     suspend fun updateNotificationSettings(
         notificationsEnabled: Boolean,
         leadTimeMinutes: Int,
@@ -438,6 +492,9 @@ class PlannerRepository(
                 put("normalEnd", settings.normalEnd)
                 put("soundMuted", settings.soundMuted)
                 put("soundPack", settings.soundPack.key)
+                put("mutedEffectsCsv", settings.mutedEffectsCsv)
+                put("effectPacksJson", settings.effectPacksJson)
+                put("subjectQuizSecsJson", settings.subjectQuizSecsJson)
                 put("notificationsEnabled", settings.notificationsEnabled)
                 put("leadTimeMinutes", settings.leadTimeMinutes)
                 put("alsoAlertAtStart", settings.alsoAlertAtStart)
@@ -469,6 +526,8 @@ class PlannerRepository(
                     put("actualMins", lec.actualMins)
                     put("videoLastSec", lec.videoLastSec)
                     put("watchedSecs", lec.watchedSecs)
+                    put("pomodoroMins", lec.pomodoroMins)
+                    put("quizSecs", lec.quizSecs)
                 }
             )
         }
@@ -511,6 +570,9 @@ class PlannerRepository(
                     normalEnd = sObj.optString("normalEnd", cur.normalEnd),
                     soundMuted = sObj.optBoolean("soundMuted", cur.soundMuted),
                     soundPack = SoundPack.fromKey(sObj.optString("soundPack", cur.soundPack.key)),
+                    mutedEffectsCsv = sObj.optString("mutedEffectsCsv", cur.mutedEffectsCsv),
+                    effectPacksJson = sObj.optString("effectPacksJson", cur.effectPacksJson),
+                    subjectQuizSecsJson = sObj.optString("subjectQuizSecsJson", cur.subjectQuizSecsJson),
                     notificationsEnabled = sObj.optBoolean("notificationsEnabled", cur.notificationsEnabled),
                     leadTimeMinutes = sObj.optInt("leadTimeMinutes", cur.leadTimeMinutes),
                     alsoAlertAtStart = sObj.optBoolean("alsoAlertAtStart", cur.alsoAlertAtStart),
@@ -553,7 +615,9 @@ class PlannerRepository(
                         confidence = o.optInt("confidence"),
                         actualMins = o.optInt("actualMins"),
                         videoLastSec = o.optInt("videoLastSec"),
-                        watchedSecs = o.optInt("watchedSecs")
+                        watchedSecs = o.optInt("watchedSecs"),
+                        pomodoroMins = o.optInt("pomodoroMins"),
+                        quizSecs = o.optInt("quizSecs")
                     )
                 )
             }

@@ -37,7 +37,9 @@ data class LectureEntity(
     val videoLastSec: Int = 0,
     val watchedSecs: Int = 0,
     val localVideoUri: String = "",
-    val splitsJson: String = "[]"
+    val splitsJson: String = "[]",
+    val pomodoroMins: Int = 0,
+    val quizSecs: Int = 0
 )
 
 @Entity(tableName = "schedule_slots")
@@ -146,7 +148,7 @@ interface PlannerDao {
 
 @Database(
     entities = [LectureEntity::class, ScheduleSlotEntity::class, MistakeEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -156,6 +158,13 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
+        private val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE lectures ADD COLUMN pomodoroMins INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE lectures ADD COLUMN quizSecs INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -163,6 +172,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "repro_planner_db"
                 )
+                    .addMigrations(MIGRATION_3_4)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }
@@ -230,7 +240,9 @@ fun LectureEntity.toDomain(): Lecture = Lecture(
     videoLastSec = videoLastSec,
     watchedSecs = watchedSecs,
     localVideoUri = localVideoUri,
-    splits = decodeSplits(splitsJson)
+    splits = decodeSplits(splitsJson),
+    pomodoroMins = pomodoroMins,
+    quizSecs = quizSecs
 )
 
 fun Lecture.toEntity(): LectureEntity = LectureEntity(
@@ -254,7 +266,9 @@ fun Lecture.toEntity(): LectureEntity = LectureEntity(
     videoLastSec = videoLastSec,
     watchedSecs = watchedSecs,
     localVideoUri = localVideoUri,
-    splitsJson = encodeSplits(splits)
+    splitsJson = encodeSplits(splits),
+    pomodoroMins = pomodoroMins,
+    quizSecs = quizSecs
 )
 
 fun MistakeEntity.toDomain(): MistakeItem = MistakeItem(

@@ -77,6 +77,34 @@ enum class SoundPack(
     }
 }
 
+enum class SoundEffectType(
+    val key: String,
+    val labelAr: String,
+    val descAr: String,
+    val previewClip: String
+) {
+    TAP("tap", "النقر والأزرار", "صوت الضغط على الأزرار والعناصر", "tap"),
+    TAB("tab", "تبديل التبويبات", "الانتقال بين الأقسام السفلية", "tab"),
+    DAY("day", "تغيير اليوم", "التنقل بين أيام الجدول", "day"),
+    SHEET("sheet", "فتح القوائم والنوافذ", "فتح الإعدادات والمشغل والنوافذ", "sheet"),
+    SUBTASK("subtask", "إنجاز الخطوات", "مشاهدة / تلخيص / كتاب / أسئلة", "subtask_base"),
+    COMPLETE("complete", "إكمال المحاضرة", "احتفالية إنهاء المحاضرة كاملة", "complete"),
+    UNDO("undo", "التراجع", "إلغاء تحديد خطوة أو إعادة ضبط", "undo"),
+    SAVE("save", "الحفظ", "حفظ الملاحظات والتعديلات والأخطاء", "save"),
+    DELETE("delete", "الحذف", "حذف محاضرة أو تقسيم أو خطأ", "delete"),
+    STAR("star", "تقييم النجوم", "تقييم مستوى الثقة للمحاضرة", "star_base"),
+    MODE("mode", "وضع المذاكرة", "عادي / مضغوط / فائق", "mode"),
+    THEME("theme", "المظهر والألوان", "تبديل الوضع الليلي أو لون الثيم", "color"),
+    POMO("pomo", "مؤقت البومودورو", "بدء وإيقاف وإعادة ضبط المؤقت", "pomo_start"),
+    QUIZ("quiz", "الأسئلة والبطاقات", "إجابة صحيحة أو خاطئة وقلب البطاقة", "quiz_ok"),
+    VIDEO("video", "مشغل الفيديو", "التقديم والترجيع وإضافة التقسيمات", "split_add"),
+    SPLASH("splash", "صوت البداية", "نغمة تشغيل التطبيق", "splash");
+
+    companion object {
+        fun fromKey(key: String?): SoundEffectType? = entries.find { it.key == key }
+    }
+}
+
 enum class AccentColorOption(
     val key: String,
     val labelAr: String,
@@ -214,8 +242,28 @@ data class Lecture(
     val videoLastSec: Int = 0,
     val watchedSecs: Int = 0,
     val localVideoUri: String = "",
-    val splits: List<LectureSplit> = emptyList()
+    val splits: List<LectureSplit> = emptyList(),
+    val pomodoroMins: Int = 0,
+    val quizSecs: Int = 0
 ) {
+    /**
+     * Tailored Pomodoro duration per lecture (in minutes):
+     * uses custom value if set, otherwise scales cleanly with the lecture's normal hours.
+     */
+    val effectivePomodoroMins: Int
+        get() = if (pomodoroMins > 0) {
+            pomodoroMins.coerceIn(5, 180)
+        } else {
+            when {
+                normalHours <= 3.0 -> 25
+                normalHours <= 4.0 -> 30
+                normalHours <= 4.5 -> 40
+                normalHours <= 5.0 -> 45
+                normalHours <= 5.5 -> 50
+                else -> 60
+            }
+        }
+
     fun isStepDone(step: StepKey): Boolean = when (step) {
         StepKey.VIDEO -> videoDone
         StepKey.SUMMARY -> summaryDone
@@ -337,6 +385,9 @@ data class PlannerSettings(
     val normalEnd: String = "21:00",
     val soundMuted: Boolean = false,
     val soundPack: SoundPack = SoundPack.PLAYFUL,
+    val mutedEffectsCsv: String = "",
+    val effectPacksJson: String = "{}",
+    val subjectQuizSecsJson: String = "{}",
     val notificationsEnabled: Boolean = true,
     val leadTimeMinutes: Int = 10,
     val alsoAlertAtStart: Boolean = false,
@@ -346,6 +397,35 @@ data class PlannerSettings(
 ) {
     val reqChecks: Set<String>
         get() = reqChecksCsv.split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet()
+
+    val mutedEffectsSet: Set<String>
+        get() = mutedEffectsCsv.split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet()
+
+    val effectPacksMap: Map<String, SoundPack>
+        get() = runCatching {
+            val obj = org.json.JSONObject(effectPacksJson.ifBlank { "{}" })
+            val out = mutableMapOf<String, SoundPack>()
+            val it = obj.keys()
+            while (it.hasNext()) {
+                val k = it.next()
+                val v = obj.optString(k)
+                if (v.isNotBlank()) out[k] = SoundPack.fromKey(v)
+            }
+            out.toMap()
+        }.getOrDefault(emptyMap())
+
+    val subjectQuizSecsMap: Map<String, Int>
+        get() = runCatching {
+            val obj = org.json.JSONObject(subjectQuizSecsJson.ifBlank { "{}" })
+            val out = mutableMapOf<String, Int>()
+            val it = obj.keys()
+            while (it.hasNext()) {
+                val k = it.next()
+                val v = obj.optInt(k, 0)
+                if (v > 0) out[k] = v
+            }
+            out.toMap()
+        }.getOrDefault(emptyMap())
 }
 
 data class InfoDialogContent(

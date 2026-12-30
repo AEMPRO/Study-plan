@@ -77,6 +77,7 @@ import com.example.data.ScheduleEngine
 import com.example.data.ScheduleSlot
 import com.example.data.SlotType
 import com.example.data.StudyMode
+import com.example.data.Subject
 import com.example.data.TimetableLayout
 import com.example.ui.components.AnimatedLinearProgress
 import com.example.ui.components.StudioCard
@@ -139,6 +140,7 @@ fun TimetableScreen(
 
     var layout by remember { mutableStateOf(TimetableLayout.TIMELINE) }
     var filter by remember { mutableStateOf(TimetableFilter.ALL) }
+    var subjectFilter by remember { mutableStateOf<Subject?>(null) }
     var pastExpanded by remember { mutableStateOf(false) }
 
     val safeDayIdx = activeDayIndex.coerceIn(0, (schedule.size - 1).coerceAtLeast(0))
@@ -374,7 +376,8 @@ fun TimetableScreen(
                     }
                 } else {
                     // ===== EXACT HTML "جدول المديول" GRID VIEW =====
-                    val filteredDays = remember(schedule, lecById, filter, today) {
+                    val coreSubjects = Subject.coreSubjects
+                    val statusFilteredDays = remember(schedule, lecById, filter, today) {
                         schedule.mapIndexed { i, d -> Triple(d, i, ScheduleEngine.getDayStats(d, lecById)) }
                             .filter { (d, _, ds) ->
                                 when (filter) {
@@ -385,49 +388,141 @@ fun TimetableScreen(
                                 }
                             }
                     }
+                    val filteredDays = remember(statusFilteredDays, subjectFilter) {
+                        val sf = subjectFilter
+                        if (sf == null) statusFilteredDays
+                        else statusFilteredDays.filter { (d, _, _) ->
+                            d.allSlots.any { it.type == SlotType.STUDY && it.subject == sf }
+                        }
+                    }
                     val pastDays = remember(filteredDays, today) { filteredDays.filter { (d, _, _) -> d.date < today } }
                     val currentAndFuture = remember(filteredDays, today) { filteredDays.filter { (d, _, _) -> d.date >= today } }
                     val totalSchedMins = remember(schedule, lecById) {
                         schedule.sumOf { ScheduleEngine.getDayStats(it, lecById).mins }
                     }
+                    val subjectDayCounts = remember(statusFilteredDays, coreSubjects) {
+                        coreSubjects.associateWith { sj ->
+                            statusFilteredDays.count { (d, _, _) ->
+                                d.allSlots.any { it.type == SlotType.STUDY && it.subject == sj }
+                            }
+                        }
+                    }
 
-                    // Exact HTML Filter bar card + total duration readout
+                    // Exact HTML Filter bar card + Subject filter strip + total duration readout
                     StudioCard(
                         modifier = Modifier.studioEntrance(0, replayKey = currentLayout),
                         contentPadding = PaddingValues(13.dp)
                     ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            TimetableFilter.entries.forEach { f ->
-                                val label = if (f == TimetableFilter.ALL) "الكل (${schedule.size})" else f.label
-                                val sel = filter == f
+                        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                TimetableFilter.entries.forEach { f ->
+                                    val label = if (f == TimetableFilter.ALL) "الكل (${schedule.size})" else f.label
+                                    val sel = filter == f
+                                    Surface(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .clickable { filter = f },
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = if (sel) p.primary else p.surfaceAlt,
+                                        border = if (sel) null else BorderStroke(1.dp, p.border)
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                color = if (sel) p.onPrimary else p.onSurfaceMuted,
+                                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
+                                            ),
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Subject filter chip strip
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val allSubjSelected = subjectFilter == null
                                 Surface(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(999.dp))
-                                        .clickable { filter = f },
+                                        .clickable { subjectFilter = null }
+                                        .testTag("timetable_subject_filter_all"),
                                     shape = RoundedCornerShape(999.dp),
-                                    color = if (sel) p.primary else p.surfaceAlt,
-                                    border = if (sel) null else BorderStroke(1.dp, p.border)
+                                    color = if (allSubjSelected) p.primary.copy(alpha = if (p.isDark) 0.22f else 0.14f) else p.surfaceAlt,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (allSubjSelected) p.primary else p.border
+                                    )
                                 ) {
                                     Text(
-                                        text = label,
+                                        text = "كل المواد (${statusFilteredDays.size})",
                                         style = MaterialTheme.typography.labelSmall.copy(
-                                            color = if (sel) p.onPrimary else p.onSurfaceMuted,
-                                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
+                                            color = if (allSubjSelected) p.primary else p.onSurfaceMuted,
+                                            fontWeight = if (allSubjSelected) FontWeight.Bold else FontWeight.Medium,
+                                            fontSize = 10.5.sp
                                         ),
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
                                     )
                                 }
+                                coreSubjects.forEach { sj ->
+                                    val sel = subjectFilter == sj
+                                    val sc = p.subjectColor(sj)
+                                    val cnt = subjectDayCounts[sj] ?: 0
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                        Surface(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .clickable { subjectFilter = if (sel) null else sj }
+                                                .testTag("timetable_subject_filter_${sj.key.lowercase()}"),
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = if (sel) sc.copy(alpha = if (p.isDark) 0.24f else 0.16f) else p.surfaceAlt,
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (sel) sc else p.border
+                                            )
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(7.dp)
+                                                        .clip(CircleShape)
+                                                        .background(sc)
+                                                )
+                                                Text(
+                                                    text = "${sj.label} ($cnt)",
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        color = if (sel) sc else p.onSurfaceMuted,
+                                                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                                        fontSize = 10.5.sp
+                                                    )
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
+
+                            Text(
+                                text = if (subjectFilter != null) {
+                                    "تصفية ${subjectFilter!!.label}: ${filteredDays.size} يوم • الإجمالي: ${DateUtils.fmtDuration(totalSchedMins)}"
+                                } else {
+                                    "إجمالي جدول المديول: ${DateUtils.fmtDuration(totalSchedMins)}"
+                                },
+                                style = MonoBadgeStyle.copy(color = p.onSurfaceMuted, fontSize = 11.sp)
+                            )
                         }
-                        Text(
-                            text = "إجمالي جدول المديول: ${DateUtils.fmtDuration(totalSchedMins)}",
-                            style = MonoBadgeStyle.copy(color = p.onSurfaceMuted, fontSize = 11.sp)
-                        )
-                    }
                     }
                     // Collapsible dashed Past Days section matching HTML
                     if (pastDays.isNotEmpty()) {
@@ -478,6 +573,7 @@ fun TimetableScreen(
                                             lecById = lecById,
                                             isToday = false,
                                             isPast = true,
+                                            highlightedSubject = subjectFilter,
                                             onOpenDay = { onOpenDay(idx) }
                                         )
                                     }
@@ -495,12 +591,13 @@ fun TimetableScreen(
                         }
                     } else {
                         currentAndFuture.forEachIndexed { i, (d, idx, _) ->
-                            Box(modifier = Modifier.studioEntrance(i, replayKey = filter, stepDelayMs = 15, durationMs = 150)) {
+                            Box(modifier = Modifier.studioEntrance(i, replayKey = filter to subjectFilter, stepDelayMs = 15, durationMs = 150)) {
                                 HtmlModuleGridCard(
                                     day = d,
                                     lecById = lecById,
                                     isToday = d.date == today,
                                     isPast = false,
+                                    highlightedSubject = subjectFilter,
                                     onOpenDay = { onOpenDay(idx) }
                                 )
                             }
@@ -910,6 +1007,7 @@ private fun HtmlModuleGridCard(
     lecById: Map<String, Lecture>,
     isToday: Boolean,
     isPast: Boolean,
+    highlightedSubject: Subject? = null,
     onOpenDay: () -> Unit
 ) {
     val p = PlannerTheme.palette
@@ -985,11 +1083,13 @@ private fun HtmlModuleGridCard(
                 ) {
                     subjs.forEach { sj ->
                         val sc = p.subjectColor(sj)
+                        val isHl = highlightedSubject == sj
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                             Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
-                                    .background(p.surfaceAlt)
+                                    .background(if (isHl) sc.copy(alpha = if (p.isDark) 0.25f else 0.16f) else p.surfaceAlt)
+                                    .then(if (isHl) Modifier.border(1.dp, sc, RoundedCornerShape(999.dp)) else Modifier)
                                     .padding(horizontal = 9.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -997,7 +1097,11 @@ private fun HtmlModuleGridCard(
                                 Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(sc))
                                 Text(
                                     text = sj.label,
-                                    style = MaterialTheme.typography.labelSmall.copy(color = p.onSurface, fontSize = 10.5.sp)
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        color = if (isHl) sc else p.onSurface,
+                                        fontWeight = if (isHl) FontWeight.Bold else FontWeight.Normal,
+                                        fontSize = 10.5.sp
+                                    )
                                 )
                             }
                         }

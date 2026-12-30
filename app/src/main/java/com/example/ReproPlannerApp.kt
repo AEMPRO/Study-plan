@@ -25,6 +25,8 @@ class ReproPlannerApp : Application() {
         com.example.ui.theme.AppIconManager.applyNightMode(this, cached.isDarkMode)
         com.example.audio.SoundEffects.isMuted = cached.soundMuted
         com.example.audio.SoundEffects.activePack = cached.soundPack
+        com.example.audio.SoundEffects.mutedEffects = cached.mutedEffectsSet
+        com.example.audio.SoundEffects.effectPacks = cached.effectPacksMap
         com.example.audio.SoundEffects.init(this, cached.soundPack)
     }
 }
